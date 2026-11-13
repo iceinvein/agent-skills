@@ -101,6 +101,7 @@ Skills that check code does what it was meant to do, with evidence rather than o
 | Skill | Based on | What it does |
 |-------|----------|--------------|
 | **bug-hunter** | QA scenario testing; intent-first reproduction | Proves logic bugs with failing repros checked against stated intent. Writes scenarios before reading the code, and reports bugs, ambiguities, and covered scenarios. Claude Code only. |
+| **test-redundancy-auditor** | Mutation testing; test subsumption | Measures how much of a suite is redundant. Gives each test a verdict (unique, duplicate, subsumed, vacuous, layer echo) with evidence, and writes a cost-weighted deletion list. Optional mutation mode verifies verdicts with a per-test kill matrix. Report only. Claude Code only. |
 
 ### Communication
 
@@ -195,7 +196,7 @@ If a skill declares activation support and you're installing for Claude Code int
 
 ## Supported Tools
 
-Claude Code, Cursor, Codex and Gemini CLI. Most skills install into all four; bug-hunter, magpie, migrate, scope-estimate and sluice are Claude Code only, and the CLI skips the other tools for them.
+Claude Code, Cursor, Codex and Gemini CLI. Most skills install into all four; bug-hunter, magpie, migrate, scope-estimate, sluice and test-redundancy-auditor are Claude Code only, and the CLI skips the other tools for them.
 
 ## How It Works
 

@@ -314,6 +314,12 @@
     "version": "1.3.4"
   },
   {
+    "name": "test-redundancy-auditor",
+    "description": "Measures how much of a test suite is redundant. Gives every test one verdict (unique, duplicate, subsumed, vacuous or layer echo), each non-unique one challenged with a plausible bug before it is written and backed by evidence a reviewer can check, then weights what is removable by lines, runtime and churn and writes a deletion list. Precision over recall: when in doubt a test is unique. Optional mutation mode verifies verdicts with a per-test kill matrix from a mutation tool the repo already has, and installs nothing. Writes report.md and findings.json to .test-redundancy-auditor/<date>-<slug>/ and never modifies the caller's tree.",
+    "type": "prompt",
+    "version": "0.1.0"
+  },
+  {
     "name": "type-driven-designer",
     "description": "Wlaschin & Minsky-inspired type design: make illegal states unrepresentable through branded types, discriminated unions, and domain-encoded constraints",
     "type": "prompt",

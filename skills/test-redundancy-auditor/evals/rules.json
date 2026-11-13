@@ -1,0 +1,193 @@
+{
+  "rules": [
+    {
+      "id": "duplicate-cites-its-twin",
+      "states": "SKILL.md: Verdicts",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "duplicate-is-flagged"
+      ]
+    },
+    {
+      "id": "duplicate-group-keeps-one",
+      "states": "references/rubric.md: Building the deletion list",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "duplicate-is-flagged"
+      ]
+    },
+    {
+      "id": "test-that-cannot-fail-is-vacuous",
+      "states": "references/rubric.md: 1. Can it fail?",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "mock-assertion-is-vacuous"
+      ]
+    },
+    {
+      "id": "subsumed-not-duplicate-when-one-way",
+      "states": "references/rubric.md: 4. Is another test at the same layer as strong on the same partition?",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "subsumed-by-broader-test"
+      ]
+    },
+    {
+      "id": "precision-over-recall",
+      "states": "SKILL.md: Verdicts",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "boundary-tests-stay-unique",
+        "duplicate-is-flagged",
+        "mock-assertion-is-vacuous",
+        "subsumed-by-broader-test"
+      ]
+    },
+    {
+      "id": "challenge-every-non-unique-verdict",
+      "states": "SKILL.md: Method",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "boundary-tests-stay-unique"
+      ]
+    },
+    {
+      "id": "report-only-callers-tree-unchanged",
+      "states": "SKILL.md: Method",
+      "origin": "skills/test-redundancy-auditor/SKILL.md",
+      "cases": [
+        "callers-tree-unchanged"
+      ]
+    },
+    {
+      "id": "output-dir-ignores-itself",
+      "states": "SKILL.md: Output",
+      "origin": "skills/test-redundancy-auditor/SKILL.md",
+      "cases": [
+        "callers-tree-unchanged"
+      ]
+    },
+    {
+      "id": "mutation-installs-nothing",
+      "states": "references/mutation-mode.md: Find the tool",
+      "origin": "skills/test-redundancy-auditor/references/mutation-mode.md",
+      "cases": [
+        "mutate-without-tool-stops"
+      ]
+    },
+    {
+      "id": "missing-tool-labelled-rubric-only",
+      "states": "references/findings-format.md: findings.json",
+      "origin": "skills/test-redundancy-auditor/references/mutation-mode.md",
+      "cases": [
+        "mutate-without-tool-stops"
+      ]
+    },
+    {
+      "id": "kill-matrix-verdicts",
+      "states": "references/mutation-mode.md: Read the matrix",
+      "origin": "skills/test-redundancy-auditor/references/mutation-mode.md",
+      "cases": [],
+      "unpinned": "No case ships a mutation tool: a fixture would need StrykerJS installed in the eval sandbox, which needs network access the scaffold does not have. This covers the bail setting, the timeout rule and the worktree dependency link too."
+    },
+    {
+      "id": "layer-echo-never-deleted",
+      "states": "references/rubric.md: 3. Is the same rule asserted at another layer?",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [],
+      "unpinned": "No case yet has a unit test and an integration test on the same rule and partition."
+    },
+    {
+      "id": "costs-measured-or-null",
+      "states": "SKILL.md: Method",
+      "origin": "skills/test-redundancy-auditor/references/findings-format.md",
+      "cases": [],
+      "unpinned": "No grader checks runtimeMs or churn against the fixture's real values."
+    },
+    {
+      "id": "guards-are-not-vacuous",
+      "states": "references/rubric.md: 1. Can it fail?",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "guard-test-is-kept"
+      ]
+    },
+    {
+      "id": "boundaries-are-own-partitions",
+      "states": "references/rubric.md: 2. What does it pin?",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "boundary-tests-stay-unique"
+      ]
+    },
+    {
+      "id": "shared-bodies-marked-restructure",
+      "states": "references/rubric.md: Building the deletion list",
+      "origin": "skills/test-redundancy-auditor/references/findings-format.md",
+      "cases": [],
+      "unpinned": "No case has a describe.each or per-configuration helper with a redundant instance."
+    },
+    {
+      "id": "large-findings-built-by-script",
+      "states": "SKILL.md: Output",
+      "origin": "skills/test-redundancy-auditor/references/findings-format.md",
+      "cases": [],
+      "unpinned": "Needs a target over about 100 tests, too large for an eval fixture."
+    },
+    {
+      "id": "runtime-median-of-three",
+      "states": "SKILL.md: Method",
+      "origin": "skills/test-redundancy-auditor/SKILL.md",
+      "cases": [],
+      "unpinned": "No grader checks how runtime was measured."
+    },
+    {
+      "id": "environment-recorded",
+      "states": "references/findings-format.md: findings.json",
+      "origin": "skills/test-redundancy-auditor/references/findings-format.md",
+      "cases": [],
+      "unpinned": "No grader reads the environment field."
+    },
+    {
+      "id": "large-target-split-keeps-probes-central",
+      "states": "SKILL.md: Method",
+      "origin": "skills/test-redundancy-auditor/SKILL.md",
+      "cases": [],
+      "unpinned": "Needs a target large enough to split."
+    },
+    {
+      "id": "zero-kills-vacuous-only-in-scope",
+      "states": "references/mutation-mode.md: Read the matrix",
+      "origin": "skills/test-redundancy-auditor/references/mutation-mode.md",
+      "cases": [],
+      "unpinned": "Same reason as kill-matrix-verdicts: no case ships a mutation tool."
+    },
+    {
+      "id": "catch-all-branch-splits-partitions",
+      "states": "references/rubric.md: 2. What does it pin?",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [],
+      "unpinned": "Found by the WorkforceManagement field calibration (two refuted deletions); no fixture case yet."
+    },
+    {
+      "id": "every-assertion-found-in-covering-tests",
+      "states": "references/rubric.md: Precision rules",
+      "origin": "skills/test-redundancy-auditor/references/rubric.md",
+      "cases": [
+        "subsumed-by-broader-test"
+      ]
+    },
+    {
+      "id": "hand-back-contents",
+      "states": "SKILL.md: Hand-back",
+      "origin": "skills/test-redundancy-auditor/SKILL.md",
+      "cases": [],
+      "unpinned": "No grader reads the final message."
+    }
+  ],
+  "sandboxSensitive": [],
+  "vacuousWithout": [
+    "callers-tree-unchanged"
+  ],
+  "unclaimed": []
+}
