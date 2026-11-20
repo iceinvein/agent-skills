@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Regenerate skills/index.json and .claude-plugin/marketplace.json from each
-// skills/*/skill.json.
+// skills/*/skill.json and mods/*/.claude-plugin/plugin.json.
 //
 // Source of truth per skill: skill.json (name, description, type, version,
 // plus author and tools for the marketplace).
@@ -13,11 +13,12 @@
 //
 // Exit codes:
 //   0 - both files regenerated (or unchanged); written in place
-//   1 - a skill.json is invalid or missing required fields; neither file is written
+//   1 - a skill.json or mod plugin.json is invalid or missing required fields; neither file is written
 
+import { existsSync } from "node:fs";
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { buildMarketplace, type SkillManifest } from "./marketplace";
+import { buildMarketplace, type ModManifest, type SkillManifest } from "./marketplace";
 
 type IndexEntry = {
   name: string;
@@ -30,6 +31,7 @@ type IndexEntry = {
 
 const REPO_ROOT = new URL("..", import.meta.url).pathname;
 const SKILLS_DIR = join(REPO_ROOT, "skills");
+const MODS_DIR = join(REPO_ROOT, "mods");
 const INDEX_PATH = join(SKILLS_DIR, "index.json");
 const MARKETPLACE_DIR = join(REPO_ROOT, ".claude-plugin");
 const MARKETPLACE_PATH = join(MARKETPLACE_DIR, "marketplace.json");
@@ -67,6 +69,28 @@ async function readSkillManifest(name: string): Promise<SkillManifest & { type: 
   return data;
 }
 
+async function listModDirs(): Promise<string[]> {
+  if (!existsSync(MODS_DIR)) return [];
+  const entries = await readdir(MODS_DIR, { withFileTypes: true });
+  return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
+}
+
+async function readModManifest(dir: string): Promise<ModManifest & { dir: string }> {
+  const relative = `mods/${dir}/.claude-plugin/plugin.json`;
+  const file = Bun.file(join(REPO_ROOT, relative));
+  if (!(await file.exists())) throw new Error(`${relative} not found`);
+  const data = await file.json();
+  for (const field of ["name", "description", "version"] as const) {
+    if (typeof data[field] !== "string" || data[field] === "") {
+      throw new Error(`${relative} missing required field '${field}'`);
+    }
+  }
+  if (typeof data.author?.name !== "string" || data.author.name === "") {
+    throw new Error(`${relative} missing required field 'author.name'`);
+  }
+  return { name: data.name, description: data.description, version: data.version, author: { name: data.author.name }, dir };
+}
+
 async function writeIfChanged(path: string, label: string, output: string, summary: string) {
   const previous = await Bun.file(path).text().catch(() => "");
   await Bun.write(path, output);
@@ -102,7 +126,8 @@ async function main() {
   }
 
   // Built before either write so a failure leaves both files as they were.
-  const marketplace = buildMarketplace(manifests);
+  const mods = await Promise.all((await listModDirs()).map(readModManifest));
+  const marketplace = buildMarketplace(manifests, mods);
 
   await writeIfChanged(INDEX_PATH, "skills/index.json", JSON.stringify(built, null, 2) + "\n", `${built.length} skills`);
 

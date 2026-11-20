@@ -16,6 +16,14 @@ export type SkillManifest = {
   plugin?: { bundleSiblings?: boolean };
 };
 
+// A mod carries its own plugin.json, so its marketplace entry mirrors that file.
+export type ModManifest = {
+  name: string;
+  description: string;
+  version: string;
+  author: { name: string };
+};
+
 export type HookGroup = { hooks: { type: "command"; command: string }[] };
 
 export type PluginEntry = {
@@ -63,8 +71,8 @@ function buildHooks(activation: NonNullable<SkillManifest["activation"]>, script
   return Object.keys(hooks).length > 0 ? hooks : undefined;
 }
 
-export function buildMarketplace(skills: SkillManifest[]): MarketplaceFile {
-  const plugins = skills
+export function buildMarketplace(skills: SkillManifest[], mods: Array<ModManifest & { dir: string }>): MarketplaceFile {
+  const skillPlugins = skills
     .filter((skill) => skill.tools.includes("claude"))
     .map((skill): PluginEntry => {
       // A skill that reads its sibling skill dirs ships the whole skills dir,
@@ -92,8 +100,23 @@ export function buildMarketplace(skills: SkillManifest[]): MarketplaceFile {
         if (hooks) entry.hooks = hooks;
       }
       return entry;
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
+    });
+
+  const modPlugins = mods.map((mod): PluginEntry => {
+    // Plugin names are the install key, so a clash would make one unreachable.
+    if (skillPlugins.some((entry) => entry.name === mod.name)) {
+      throw new Error(`mods/${mod.dir}: plugin name '${mod.name}' is already a skill`);
+    }
+    return {
+      name: mod.name,
+      source: `./mods/${mod.dir}`,
+      description: mod.description,
+      version: mod.version,
+      author: { name: mod.author.name },
+    };
+  });
+
+  const plugins = [...skillPlugins, ...modPlugins].sort((a, b) => a.name.localeCompare(b.name));
 
   return {
     name: "iceinvein-skills",
