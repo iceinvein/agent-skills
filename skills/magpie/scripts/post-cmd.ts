@@ -504,7 +504,7 @@ export type PostReviewInput = {
 
 export type PostReviewCommentResult = {
   id: string
-  status: 'posted' | 'failed'
+  status: 'posted' | 'failed' | 'already-posted'
   message?: string
 }
 
@@ -584,13 +584,20 @@ export async function postFindingsAsReview(input: PostReviewInput): Promise<Post
     validRightLines = null
   }
 
+  // The report and the panel can both be open on one run, and a page rendered
+  // before the other posted still offers those ids, so the guard lives here
+  // rather than in either caller.
+  const priorStatus = await readPostStatus(input.runDir)
+  const alreadyPosted = new Set(input.findingIds.filter((id) => priorStatus[id] === 'posted'))
+  const toPost = input.findingIds.filter((id) => !alreadyPosted.has(id))
+
   // Partition into inline (has file + line in diff) and unplaced (everything else).
   type InlineComment = { path: string; line: number; side: 'RIGHT'; body: string }
   const inlineComments: InlineComment[] = []
   const unplacedBodies: string[] = []
   const demotedIds: string[] = []
 
-  for (const id of input.findingIds) {
+  for (const id of toPost) {
     const strict = strictById.get(id)
     const f =
       byId.get(id) ??
@@ -661,7 +668,8 @@ export async function postFindingsAsReview(input: PostReviewInput): Promise<Post
 
   const demoted = new Set(demotedIds)
   const buildCommentResults = (status: 'posted' | 'failed', message?: string) =>
-    input.findingIds.map((id) => {
+    input.findingIds.map((id): PostReviewCommentResult => {
+      if (alreadyPosted.has(id)) return { id, status: 'already-posted' }
       const base: PostReviewCommentResult = { id, status }
       const m =
         message ?? (demoted.has(id) ? 'anchor not in PR diff, posted in review body' : undefined)
@@ -670,9 +678,13 @@ export async function postFindingsAsReview(input: PostReviewInput): Promise<Post
 
   const viaField = input.via ? { via: input.via } : {}
   const logEach = async (entry: Record<string, unknown>) => {
-    for (const id of input.findingIds) {
+    for (const id of toPost) {
       await logEvent(input.runDir, { stage: 'post', id, ...entry, ...viaField })
     }
+  }
+
+  if (toPost.length === 0) {
+    return { reviewId: null, comments: buildCommentResults('posted') }
   }
 
   if (input.dryRun) {
@@ -726,7 +738,7 @@ export async function postFindingsAsReview(input: PostReviewInput): Promise<Post
 
   // Persist to post-status.json.
   const existing = await readPostStatus(input.runDir)
-  for (const id of input.findingIds) {
+  for (const id of toPost) {
     existing[id] = 'posted'
   }
   existing.__lastReviewId = reviewId
@@ -1023,4 +1035,57 @@ export async function runPost(input: PostInput): Promise<PostOutcome> {
 
   await writePostStatus(input.runDir, status)
   return { ok: true, results, target: { repo, number: prNumber } }
+}
+
+export type PostReviewOutcome = {
+  ok: boolean
+  reviewId: string | null
+  results: PostReviewCommentResult[]
+  error?: string
+}
+
+export async function runPostReview(input: {
+  runDir: string
+  findingIds: string[]
+  via?: PostVia
+  dryRun?: boolean
+  ghBin?: string
+}): Promise<PostReviewOutcome> {
+  let prJson: Record<string, unknown>
+  try {
+    prJson = JSON.parse(await readFile(join(input.runDir, 'pr.json'), 'utf8'))
+  } catch (err) {
+    return {
+      ok: false,
+      reviewId: null,
+      results: [],
+      error: `Cannot read pr.json: ${(err as Error).message}`,
+    }
+  }
+  const prNumber = Number(prJson.number)
+  const headSha = typeof prJson.headRefOid === 'string' ? prJson.headRefOid : ''
+  const repo = typeof prJson.url === 'string' ? parseRepoFromUrl(prJson.url) : null
+  if (!Number.isFinite(prNumber) || !headSha || !repo) {
+    return {
+      ok: false,
+      reviewId: null,
+      results: [],
+      error: `Missing PR target (number=${prNumber}, headSha=${!!headSha}, repo=${repo ?? 'unknown'}). Re-run setup to refresh pr.json.`,
+    }
+  }
+
+  const result = await postFindingsAsReview({
+    runDir: input.runDir,
+    findingIds: input.findingIds,
+    prNumber,
+    headSha,
+    repo,
+    ...(input.ghBin ? { ghBin: input.ghBin } : {}),
+    ...(input.dryRun ? { dryRun: true } : {}),
+    ...(input.via ? { via: input.via } : {}),
+  })
+  // Only a gh call that created no review marks its ids failed; ids already
+  // posted and dry runs send nothing and so cannot fail.
+  const ok = !result.comments.some((c) => c.status === 'failed')
+  return { ok, reviewId: result.reviewId, results: result.comments }
 }

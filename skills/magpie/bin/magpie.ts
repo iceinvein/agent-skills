@@ -44,7 +44,10 @@ Subcommands:
                              delete saved refs of closed PRs
   status <run-dir>           Print highest completed stage
   open [id]                  Open findings.html in your browser (defaults to latest run)
-  post <run-dir> --ids a,b   Post the given finding ids via gh (rich body + optional summary)
+  post <run-dir> --ids a,b [--review] [--via recommended|selected|one|cli] [--dry-run]
+                             Post the given finding ids via gh (rich body + optional
+                             summary); --review posts them as one GitHub review, as the
+                             HTML report does, and prints its id and per-id results
   preview [opts]             Render the UI from a bundled fixture (no PR needed). See --help-preview.
   --list-runs                List archived runs
   --cleanup-run <id>         Delete an archived run
@@ -466,7 +469,7 @@ const HANDLERS: Record<string, Handler> = {
     const runDir = args[0]
     if (!runDir) {
       process.stderr.write(
-        'post: missing <run-dir> --ids <a,b,c> [--include-summary auto|always|never] [--dry-run]\n',
+        'post: missing <run-dir> --ids <a,b,c> [--review] [--via recommended|selected|one|cli] [--include-summary auto|always|never] [--dry-run]\n',
       )
       return 2
     }
@@ -494,13 +497,32 @@ const HANDLERS: Record<string, Handler> = {
       process.stderr.write(`post: invalid --include-summary ${summaryRaw}\n`)
       return 2
     }
+    const viaFlag = args.indexOf('--via')
+    const viaRaw = viaFlag !== -1 ? args[viaFlag + 1] : undefined
+    const { POST_VIAS, parseVia } = await import('../scripts/labels.ts')
+    const via = viaFlag !== -1 ? parseVia(viaRaw) : 'cli'
+    if (!via) {
+      process.stderr.write(`post: invalid --via ${viaRaw} (want ${POST_VIAS.join('|')})\n`)
+      return 2
+    }
     const dryRun = args.includes('--dry-run')
+    if (args.includes('--review')) {
+      const { runPostReview } = await import('../scripts/post-cmd.ts')
+      const review = await runPostReview({ runDir, findingIds, via, dryRun })
+      if (review.error) {
+        process.stderr.write(`post: ${review.error}\n`)
+        return 2
+      }
+      const { ok, reviewId, results } = review
+      process.stdout.write(`${JSON.stringify({ ok, reviewId, results })}\n`)
+      return ok ? 0 : 1
+    }
     const { runPost } = await import('../scripts/post-cmd.ts')
     const outcome = await runPost({
       runDir,
       findingIds,
       dryRun,
-      via: 'cli',
+      via,
       ...(includeSummary ? { includeSummary } : {}),
     })
     process.stdout.write(`${JSON.stringify(outcome)}\n`)

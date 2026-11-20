@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -298,4 +299,31 @@ test('POST /post with an unrecognised via still posts and logs no via', async ()
   const entries = await postLogEntries()
   expect(entries).toHaveLength(1)
   expect('via' in (entries[0] ?? {})).toBe(false)
+})
+
+test('POST /api/post-review answers an already-posted id already-posted and sends no gh call for it', async () => {
+  const ghDir = await mkdtemp(join(tmpdir(), 'magpie-server-gh-'))
+  const ghBin = join(ghDir, 'recording-gh.sh')
+  const callsPath = join(ghDir, 'gh-calls')
+  await writeFile(ghBin, `#!/usr/bin/env bash\ncat >> '${callsPath}'\necho '{"id": 77}'\n`)
+  await Bun.spawn(['chmod', '+x', ghBin]).exited
+  const previousGh = process.env.MAGPIE_GH_BIN
+  process.env.MAGPIE_GH_BIN = ghBin
+  try {
+    await seedPostable('findings.json')
+    await writeFile(join(runDir, 'post-status.json'), JSON.stringify({ 'sec-1': 'posted' }))
+    server = await startServer({ runDir, idleMs: 60_000 })
+    const res = await fetch(`${server.url}/api/post-review`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ findingIds: ['sec-1'], via: 'selected' }),
+    })
+    const body = (await res.json()) as { comments: Array<{ id: string; status: string }> }
+    expect(body.comments).toEqual([{ id: 'sec-1', status: 'already-posted' }])
+    expect(existsSync(callsPath)).toBe(false)
+  } finally {
+    if (previousGh === undefined) delete process.env.MAGPIE_GH_BIN
+    else process.env.MAGPIE_GH_BIN = previousGh
+    await rm(ghDir, { recursive: true, force: true })
+  }
 })

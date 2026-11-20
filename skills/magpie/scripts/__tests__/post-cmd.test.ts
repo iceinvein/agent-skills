@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -11,6 +12,7 @@ import {
   parseRepoFromUrl,
   postFindingsAsReview,
   runPost,
+  runPostReview,
 } from '../post-cmd.ts'
 
 let runDir: string
@@ -679,4 +681,270 @@ test('formatInlineBody leaves a not-proven note out of the posted comment', () =
     proof: { status: 'not-proven', reason: 'needs a live database' },
   } as never)
   expect(body).not.toContain('needs a live database')
+})
+
+// ---------------------------------------------------------------------------
+// post --review on the example-pr fixture
+// ---------------------------------------------------------------------------
+
+const FIXTURE = new URL('../../fixtures/example-pr', import.meta.url).pathname
+const CLI = new URL('../../bin/magpie.ts', import.meta.url).pathname
+
+async function fixtureRunDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'magpie-post-fixture-'))
+  await cp(FIXTURE, dir, { recursive: true })
+  return dir
+}
+
+/** A gh that records each review payload it is sent, one per line, and answers review 501. */
+async function recordingGh(dir: string): Promise<{ bin: string; calls: () => Promise<string[]> }> {
+  const bin = join(dir, 'recording-gh.sh')
+  const callsPath = join(dir, 'gh-calls')
+  await writeFile(
+    bin,
+    `#!/usr/bin/env bash\ncat >> '${callsPath}'\necho >> '${callsPath}'\necho '{"id": 501}'\n`,
+  )
+  await Bun.spawn(['chmod', '+x', bin]).exited
+  return {
+    bin,
+    calls: async () => {
+      if (!existsSync(callsPath)) return []
+      return (await readFile(callsPath, 'utf8')).split('\n').filter(Boolean)
+    },
+  }
+}
+
+async function failingGh(dir: string): Promise<string> {
+  const bin = join(dir, 'failing-gh.sh')
+  await writeFile(
+    bin,
+    '#!/usr/bin/env bash\ncat >/dev/null\necho "HTTP 502: bad gateway" >&2\nexit 1\n',
+  )
+  await Bun.spawn(['chmod', '+x', bin]).exited
+  return bin
+}
+
+async function runCli(
+  args: string[],
+  ghBin: string,
+): Promise<{ exit: number; stdout: string; stderr: string }> {
+  const proc = Bun.spawn(['bun', CLI, 'post', ...args], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: { ...process.env, MAGPIE_GH_BIN: ghBin },
+  })
+  const [stdout, stderr, exit] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ])
+  return { exit, stdout, stderr }
+}
+
+describe('postFindingsAsReview with ids already posted', () => {
+  let dir: string
+  beforeEach(async () => {
+    dir = await fixtureRunDir()
+  })
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  test('sends a review holding only the ids not yet posted', async () => {
+    const gh = await recordingGh(dir)
+    await postFindingsAsReview({
+      runDir: dir,
+      findingIds: ['security-1', 'bugs-1'],
+      prNumber: 1337,
+      headSha: '9f3a8c0211dbb5fe7a82a2c1b08e0a45c2d1ee01',
+      repo: 'example/repo',
+      ghBin: gh.bin,
+    })
+    const calls = await gh.calls()
+    expect(calls).toHaveLength(1)
+    const payload = JSON.parse(calls[0] as string) as {
+      body: string
+      comments: Array<{ path: string; line: number }>
+    }
+    expect(payload.comments.map((c) => ({ path: c.path, line: c.line }))).toEqual([
+      { path: 'src/cache/invalidation.ts', line: 142 },
+    ])
+    expect(payload.body).not.toContain('Session token written to Redis')
+  })
+
+  test('reports an id already posted as already-posted', async () => {
+    const gh = await recordingGh(dir)
+    const r = await postFindingsAsReview({
+      runDir: dir,
+      findingIds: ['security-1', 'bugs-1'],
+      prNumber: 1337,
+      headSha: '9f3a8c0211dbb5fe7a82a2c1b08e0a45c2d1ee01',
+      repo: 'example/repo',
+      ghBin: gh.bin,
+    })
+    expect(r.comments).toEqual([
+      { id: 'security-1', status: 'already-posted' },
+      { id: 'bugs-1', status: 'posted' },
+    ])
+  })
+
+  test('posting the same id twice invokes gh once', async () => {
+    const gh = await recordingGh(dir)
+    const input = {
+      runDir: dir,
+      findingIds: ['bugs-1'],
+      prNumber: 1337,
+      headSha: '9f3a8c0211dbb5fe7a82a2c1b08e0a45c2d1ee01',
+      repo: 'example/repo',
+      ghBin: gh.bin,
+    }
+    await postFindingsAsReview(input)
+    const second = await postFindingsAsReview(input)
+    expect(await gh.calls()).toHaveLength(1)
+    expect(second.reviewId).toBeNull()
+    expect(second.comments).toEqual([{ id: 'bugs-1', status: 'already-posted' }])
+  })
+})
+
+describe('runPostReview', () => {
+  let dir: string
+  beforeEach(async () => {
+    dir = await fixtureRunDir()
+  })
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  test('posts the review to the PR named in pr.json and returns its id', async () => {
+    const gh = await recordingGh(dir)
+    const r = await runPostReview({ runDir: dir, findingIds: ['bugs-1'], ghBin: gh.bin })
+    expect(r).toEqual({
+      ok: true,
+      reviewId: '501',
+      results: [{ id: 'bugs-1', status: 'posted' }],
+    })
+  })
+
+  test('fails with an error when pr.json has no head SHA', async () => {
+    const prJson = JSON.parse(await readFile(join(dir, 'pr.json'), 'utf8'))
+    delete prJson.headRefOid
+    await writeFile(join(dir, 'pr.json'), JSON.stringify(prJson))
+    const gh = await recordingGh(dir)
+    const r = await runPostReview({ runDir: dir, findingIds: ['bugs-1'], ghBin: gh.bin })
+    expect(r.ok).toBe(false)
+    expect(r.reviewId).toBeNull()
+    expect(r.error).toContain('headSha')
+    expect(await gh.calls()).toHaveLength(0)
+  })
+
+  test('is not ok when gh fails to create the review', async () => {
+    const r = await runPostReview({
+      runDir: dir,
+      findingIds: ['bugs-1'],
+      ghBin: await failingGh(dir),
+    })
+    expect(r.ok).toBe(false)
+    expect(r.reviewId).toBeNull()
+    expect(r.results).toEqual([
+      { id: 'bugs-1', status: 'failed', message: 'HTTP 502: bad gateway' },
+    ])
+  })
+
+  test('is ok with no review when every id was already posted', async () => {
+    const gh = await recordingGh(dir)
+    const r = await runPostReview({
+      runDir: dir,
+      findingIds: ['security-1', 'arch-1'],
+      ghBin: gh.bin,
+    })
+    expect(r).toEqual({
+      ok: true,
+      reviewId: null,
+      results: [
+        { id: 'security-1', status: 'already-posted' },
+        { id: 'arch-1', status: 'already-posted' },
+      ],
+    })
+    expect(await gh.calls()).toHaveLength(0)
+  })
+})
+
+describe('magpie post CLI', () => {
+  let dir: string
+  beforeEach(async () => {
+    dir = await fixtureRunDir()
+  })
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  test('post --review prints the review id and per-id results as JSON', async () => {
+    const gh = await recordingGh(dir)
+    const r = await runCli([dir, '--ids', 'security-1,bugs-1', '--review'], gh.bin)
+    expect(r.exit).toBe(0)
+    expect(JSON.parse(r.stdout)).toEqual({
+      ok: true,
+      reviewId: '501',
+      results: [
+        { id: 'security-1', status: 'already-posted' },
+        { id: 'bugs-1', status: 'posted' },
+      ],
+    })
+  })
+
+  test('post --review exits 2 when pr.json has no PR number', async () => {
+    const prJson = JSON.parse(await readFile(join(dir, 'pr.json'), 'utf8'))
+    delete prJson.number
+    await writeFile(join(dir, 'pr.json'), JSON.stringify(prJson))
+    const gh = await recordingGh(dir)
+    const r = await runCli([dir, '--ids', 'bugs-1', '--review'], gh.bin)
+    expect(r.exit).toBe(2)
+    expect(r.stderr).toStartWith('post: ')
+  })
+
+  test('post --review exits 1 when gh fails to create the review', async () => {
+    const r = await runCli([dir, '--ids', 'bugs-1', '--review'], await failingGh(dir))
+    expect(r.exit).toBe(1)
+    expect(JSON.parse(r.stdout).ok).toBe(false)
+  })
+
+  test('post --review exits 0 when every id was already posted', async () => {
+    const gh = await recordingGh(dir)
+    const r = await runCli([dir, '--ids', 'security-1', '--review'], gh.bin)
+    expect(r.exit).toBe(0)
+    expect(JSON.parse(r.stdout)).toEqual({
+      ok: true,
+      reviewId: null,
+      results: [{ id: 'security-1', status: 'already-posted' }],
+    })
+  })
+
+  test('post --review --via one records via one on the post log entries', async () => {
+    const gh = await recordingGh(dir)
+    await runCli([dir, '--ids', 'bugs-1', '--review', '--via', 'one'], gh.bin)
+    const ok = (await logEntries(dir)).filter((e) => e.stage === 'post' && e.status === 'ok')
+    expect(ok.map((e) => ({ id: e.id, via: e.via }))).toEqual([{ id: 'bugs-1', via: 'one' }])
+  })
+
+  test('post --via selected records via selected on the comment route', async () => {
+    const gh = await recordingGh(dir)
+    await runCli([dir, '--ids', 'bugs-1', '--via', 'selected'], gh.bin)
+    const ok = (await logEntries(dir)).filter((e) => e.status === 'ok' && e.id === 'bugs-1')
+    expect(ok.map((e) => e.via)).toEqual(['selected'])
+  })
+
+  test('post without --via records via cli on the comment route', async () => {
+    const gh = await recordingGh(dir)
+    await runCli([dir, '--ids', 'bugs-1'], gh.bin)
+    const ok = (await logEntries(dir)).filter((e) => e.status === 'ok' && e.id === 'bugs-1')
+    expect(ok.map((e) => e.via)).toEqual(['cli'])
+  })
+
+  test('post with an unknown --via exits 2 and posts nothing', async () => {
+    const gh = await recordingGh(dir)
+    const r = await runCli([dir, '--ids', 'bugs-1', '--review', '--via', 'bogus'], gh.bin)
+    expect(r.exit).toBe(2)
+    expect(r.stderr).toBe('post: invalid --via bogus (want recommended|selected|one|cli)\n')
+    expect(await gh.calls()).toHaveLength(0)
+  })
 })
