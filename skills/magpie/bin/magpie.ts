@@ -13,6 +13,8 @@ Subcommands:
                              (default origin/HEAD), committed and uncommitted
   target <run-dir>           Print the directory findings are anchored against
   handoff <run-dir>          Print local review findings as a ranked list
+  view <run-dir> [--top N]   Print a PR run's findings with diff hunks, post status and
+                             selection as JSON (recommends the top N, default 10)
   history <run-dir>          Print what is already on the PR (open threads, comments,
                              dismissals, failing checks) for the specialist prompts
   serve <run-dir-or-id>      Start the HTML server (accepts active or archived run id)
@@ -149,6 +151,27 @@ const HANDLERS: Record<string, Handler> = {
     }
     const { runHandoff } = await import('../scripts/handoff-cmd.ts')
     return runHandoff(runDir, { gitBin: process.env.MAGPIE_GIT_BIN || 'git' })
+  },
+  view: async (args) => {
+    const runDir = args[0]
+    if (!runDir || runDir.startsWith('-')) {
+      process.stderr.write('view: missing <run-dir> [--top <n>]\n')
+      return 2
+    }
+    const flag = args.indexOf('--top')
+    const raw = flag !== -1 ? args[flag + 1] : undefined
+    const { DEFAULT_TOP_N } = await import('../scripts/render-issues-list.ts')
+    let topN = DEFAULT_TOP_N
+    if (flag !== -1) {
+      const n = Number(raw)
+      if (!Number.isInteger(n) || n <= 0) {
+        process.stderr.write(`view: invalid --top ${raw} (want a positive integer)\n`)
+        return 2
+      }
+      topN = n
+    }
+    const { runView } = await import('../scripts/view-cmd.ts')
+    return runView(runDir, topN)
   },
   serve: async (args) => {
     const idOrPath = args[0]

@@ -76,6 +76,17 @@ export function foldLabels(input: {
   })
 }
 
+/** Last select, deselect or dismiss per id wins; a dismissed finding is not one to post. */
+export function foldSelection(events: Array<Record<string, unknown>>): Set<string> {
+  const selected = new Set<string>()
+  for (const event of events) {
+    if (typeof event.findingId !== 'string') continue
+    if (event.type === 'select') selected.add(event.findingId)
+    else if (event.type === 'deselect' || event.type === 'dismiss') selected.delete(event.findingId)
+  }
+  return selected
+}
+
 export async function readJsonLines(path: string): Promise<Array<Record<string, unknown>>> {
   let text: string
   try {

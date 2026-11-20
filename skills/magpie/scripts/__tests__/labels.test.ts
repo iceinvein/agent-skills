@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { foldLabels, readDismissed } from '../labels.ts'
+import { foldLabels, foldSelection, readDismissed } from '../labels.ts'
 
 test('a posted id is labelled posted with the via from its post log entry', () => {
   const labels = foldLabels({
@@ -149,4 +149,49 @@ test('readDismissed returns the folded reason per id from state/events', async (
 test('readDismissed returns an empty map when state/events does not exist', async () => {
   const dismissed = await readDismissed(runDir)
   expect(dismissed.size).toBe(0)
+})
+
+test('an id selected and then deselected is not selected', () => {
+  const selected = foldSelection([
+    { type: 'select', findingId: 'a', timestamp: 1 },
+    { type: 'deselect', findingId: 'a', timestamp: 2 },
+  ])
+  expect([...selected]).toEqual([])
+})
+
+test('an id selected again after a deselect is selected', () => {
+  const selected = foldSelection([
+    { type: 'select', findingId: 'a', timestamp: 1 },
+    { type: 'deselect', findingId: 'a', timestamp: 2 },
+    { type: 'select', findingId: 'a', timestamp: 3 },
+  ])
+  expect([...selected]).toEqual(['a'])
+})
+
+test('a dismiss after a select unselects the id', () => {
+  const selected = foldSelection([
+    { type: 'select', findingId: 'a', timestamp: 1 },
+    { type: 'dismiss', findingId: 'a', reason: 'wrong', timestamp: 2 },
+  ])
+  expect([...selected]).toEqual([])
+})
+
+test('undismiss leaves the selection alone and a later select still selects', () => {
+  const selected = foldSelection([
+    { type: 'dismiss', findingId: 'a', reason: 'style', timestamp: 1 },
+    { type: 'undismiss', findingId: 'a', timestamp: 2 },
+    { type: 'select', findingId: 'a', timestamp: 3 },
+    { type: 'select', findingId: 'b', timestamp: 4 },
+    { type: 'undismiss', findingId: 'b', timestamp: 5 },
+  ])
+  expect([...selected].sort()).toEqual(['a', 'b'])
+})
+
+test('events without a string findingId are skipped', () => {
+  const selected = foldSelection([
+    { type: 'select', findingId: 'a', timestamp: 1 },
+    { type: 'deselect', findingId: 7, timestamp: 2 },
+    { type: 'select', timestamp: 3 },
+  ])
+  expect([...selected]).toEqual(['a'])
 })
