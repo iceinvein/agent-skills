@@ -15,6 +15,10 @@ Subcommands:
   handoff <run-dir>          Print local review findings as a ranked list
   view <run-dir> [--top N]   Print a PR run's findings with diff hunks, post status and
                              selection as JSON (recommends the top N, default 10)
+  mark <run-dir> <id> select|deselect|undismiss
+  mark <run-dir> <id> dismiss <reason>
+                             Record a selection or dismissal in state/events, as the
+                             HTML report does (reason: wrong|not-worth-it|duplicate|style)
   history <run-dir>          Print what is already on the PR (open threads, comments,
                              dismissals, failing checks) for the specialist prompts
   serve <run-dir-or-id>      Start the HTML server (accepts active or archived run id)
@@ -172,6 +176,17 @@ const HANDLERS: Record<string, Handler> = {
     }
     const { runView } = await import('../scripts/view-cmd.ts')
     return runView(runDir, topN)
+  },
+  mark: async (args) => {
+    const [runDir, id, verb, reason] = args
+    if (!runDir || runDir.startsWith('-') || !id || !verb) {
+      process.stderr.write(
+        'mark: missing <run-dir> <id> (select|deselect|undismiss | dismiss <reason>)\n',
+      )
+      return 2
+    }
+    const { runMark } = await import('../scripts/mark-cmd.ts')
+    return runMark({ runDir, id, verb, ...(reason !== undefined ? { reason } : {}) })
   },
   serve: async (args) => {
     const idOrPath = args[0]
