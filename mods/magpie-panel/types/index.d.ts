@@ -36,6 +36,7 @@ declare module 'claude-code' {
       focusedId: Shaped<string | null>
       showFileDiff: Shaped<boolean>
       error: Shaped<string | null>
+      archived: Shaped<string | null>
     }
   }
 }

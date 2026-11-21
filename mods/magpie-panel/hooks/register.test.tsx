@@ -68,8 +68,13 @@ type TestOn = Parameters<TestBody>[1]
 
 type Run = { argv: readonly string[]; env: Record<string, string> | undefined }
 
-function fakeMagpie(on: TestOn, opts: { missingFindings?: boolean; gh?: 'ok' | 'fails' } = {}) {
+function fakeMagpie(
+  on: TestOn,
+  opts: { missingFindings?: boolean; gh?: 'ok' | 'fails'; fileDiffs?: Record<string, string> } = {},
+) {
   const runs: Run[] = []
+  // magpie cleanup renames the run dir away, so a fs.exists hook stands in for the disk.
+  let archived = false
   const selected = new Set<string>()
   const dismissed = new Map<string, string>()
   const posted = new Set(['security-1', 'arch-1'])
@@ -88,7 +93,9 @@ function fakeMagpie(on: TestOn, opts: { missingFindings?: boolean; gh?: 'ok' | '
       suggestion: null,
       proof: null,
       hunk: id === 'security-1' ? SECURITY_HUNK : null,
-      fileDiff: id === 'security-1' ? `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n${SECURITY_HUNK}` : null,
+      fileDiff:
+        opts.fileDiffs?.[id] ??
+        (id === 'security-1' ? `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n${SECURITY_HUNK}` : null),
       postStatus: posted.has(id) ? 'posted' : id === 'perf-1' ? 'failed' : null,
       postMessage: id === 'perf-1' ? 'HTTP 422: pull_request_review_thread: line out of diff' : null,
       dismissed: dismissed.get(id) ?? null,
@@ -100,6 +107,7 @@ function fakeMagpie(on: TestOn, opts: { missingFindings?: boolean; gh?: 'ok' | '
     runs.push({ argv: e.argv, env: e.init?.env })
     const [, verb, , ...rest] = e.argv
     if (verb === 'view') {
+      if (archived) return exit(2, '', `view: ${RUN} is not a magpie run\n`)
       if (opts.missingFindings) return exit(4, '', `view: ${RUN}/findings.final.json is missing\n`)
       return exit(0, JSON.stringify(view()))
     }
@@ -120,11 +128,16 @@ function fakeMagpie(on: TestOn, opts: { missingFindings?: boolean; gh?: 'ok' | '
     }
     return exit(2, '', `fake magpie: unexpected ${e.argv.join(' ')}`)
   })
+  on('fs.exists', (_, e) => ({ value: e.path === RUN && !archived }))
 
   return {
     runs,
     // A selection the HTML report or the agent records without the pane.
     selectOutside: (id: string) => selected.add(id),
+    // What `magpie cleanup` does to the run dir.
+    archive: () => {
+      archived = true
+    },
   }
 }
 
@@ -331,6 +344,58 @@ test('a Bash call running magpie redraws a selection made outside the pane', asy
   await $.tool.call({ tool: 'Bash', command: `magpie mark ${RUN} code-smells-1 select` })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ key: 'toggle-code-smells-1' }))?.props.label).toBe('[x]')
+  await ui.unmount()
+})
+
+test('a Bash call after the run dir was archived runs no view, toasts nothing and the pane says archived', async ($, on) => {
+  const { toasts } = engine(on)
+  const magpie = fakeMagpie(on)
+  on('tool.call', () => ({ result: {} }))
+  await start($)
+  await showFindings($)
+  magpie.archive()
+  await $.tool.call({ tool: 'Bash', command: `magpie cleanup ${RUN}` })
+  await $.tool.call({ tool: 'Bash', command: 'magpie --version' })
+  expect(magpie.runs).toHaveLength(1)
+  expect(toasts).toEqual([])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: `The magpie run ${RUN} was archived.` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('/magpie-panel after the run dir was archived says no run has been shown', async ($, on) => {
+  engine(on)
+  const magpie = fakeMagpie(on)
+  on('tool.call', () => ({ result: {} }))
+  await start($)
+  await showFindings($)
+  magpie.archive()
+  await $.tool.call({ tool: 'Bash', command: `magpie cleanup ${RUN}` })
+  const answer = await $.command.run(SLASH_COMMAND)
+  expect(answer).toEqual({ text: 'No magpie run has been shown in this session yet.' })
+})
+
+test('a binary file shown whole says its diff has no hunks', async ($, on) => {
+  engine(on)
+  fakeMagpie(on, { fileDiffs: { 'perf-2': 'diff --git a/x.png b/x.png\nBinary files a/x.png and b/x.png differ\n' } })
+  await start($)
+  await showFindings($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'focus-perf-2' })
+  await ui.press({ key: 'diff-toggle' })
+  expect(await ui.find({ type: 'Text', text: "diff.patch has no hunks for this file" })).toBeDefined()
+  expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('pressing Refresh runs magpie view once', async ($, on) => {
+  engine(on)
+  const magpie = fakeMagpie(on)
+  await start($)
+  await showFindings($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'refresh' })
+  expect(magpie.runs.slice(1)).toEqual([{ argv: [BIN, 'view', RUN], env: { PATH } }])
   await ui.unmount()
 })
 

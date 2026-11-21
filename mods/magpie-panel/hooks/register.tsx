@@ -16,6 +16,8 @@ const showFileDiff = atom({ plugin: 'magpie-panel', key: 'showFileDiff' } as con
   shape: 'file-diff-1',
 })
 const error = atom({ plugin: 'magpie-panel', key: 'error' } as const, null, { shape: 'error-1' })
+// The run dir magpie cleanup renamed away, so the pane can say why it went blank.
+const archived = atom({ plugin: 'magpie-panel', key: 'archived' } as const, null, { shape: 'archived-1' })
 
 type Run = { ok: true; stdout: string } | { ok: false; message: string }
 
@@ -69,9 +71,11 @@ function rowLabel(f: ViewFinding): string {
 }
 
 // Code reads hunks from their @@ line; a section's diff --git and index lines
-// would make it draw the whole section as plain text.
-function fromFirstHunk(section: string): string {
-  return section.slice(section.indexOf('@@'))
+// would make it draw the whole section as plain text. A binary, mode-only or
+// pure-rename section has no hunk at all, so there is nothing to draw.
+function fromFirstHunk(section: string): string | null {
+  const start = section.indexOf('@@')
+  return start === -1 ? null : section.slice(start)
 }
 
 export const register: Register = on => {
@@ -118,6 +122,7 @@ export const register: Register = on => {
     await update($, view, () => shown)
     await update($, focusedId, () => shown.findings[0]?.id ?? null)
     await update($, error, () => null)
+    await update($, archived, () => null)
     await $.ui.open({ id: PANE, title: `magpie: PR #${shown.pr.number}` })
 
     return { result: `Showing ${shown.findings.length} findings of PR #${shown.pr.number} in the magpie pane.` }
@@ -138,7 +143,14 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
     const t = await read($, target)
-    if (t !== null && e.command.includes('magpie')) await refresh($, t)
+    if (t === null || !e.command.includes('magpie')) return ran
+    // magpie cleanup renames the run dir, after which every view would fail.
+    if (!(await $.fs.exists(t.runDir))) {
+      await update($, target, () => null)
+      await update($, archived, () => t.runDir)
+      return ran
+    }
+    await refresh($, t)
 
     return ran
   })
@@ -149,6 +161,8 @@ export const register: Register = on => {
     const t = await read($, target)
     const lastError = await read($, error)
     if (shown === null || t === null) {
+      const gone = await read($, archived)
+      if (gone !== null) return <Text dimColor>The magpie run {gone} was archived.</Text>
       return <Text dimColor>No magpie run has been shown in this session yet.</Text>
     }
     const focusId = await read($, focusedId)
@@ -156,6 +170,7 @@ export const register: Register = on => {
     const focused = shown.findings.find(f => f.id === focusId) ?? shown.findings[0]
     const selectedIds = postIds(shown.findings, f => f.selected)
     const recommendedIds = postIds(shown.findings, f => f.recommended && f.dismissed === null)
+    const wholeDiff = focused?.fileDiff == null ? null : fromFirstHunk(focused.fileDiff)
     const post = (ids: string[], via: string) => () =>
       act($, ['post', t.runDir, '--review', '--ids', ids.join(','), '--via', via])
 
@@ -193,7 +208,7 @@ export const register: Register = on => {
           ) : (
             <Text dimColor>Post recommended (0)</Text>
           )}
-          <Button key="refresh" label="Refresh" onPress={() => act($, ['view', t.runDir])} />
+          <Button key="refresh" label="Refresh" onPress={() => refresh($, t)} />
         </Box>
         {focused !== undefined && (
           <Box flexDirection="column">
@@ -207,8 +222,10 @@ export const register: Register = on => {
             {wholeFile ? (
               focused.fileDiff === null ? (
                 <Text dimColor>diff.patch has no section for this file</Text>
+              ) : wholeDiff === null ? (
+                <Text dimColor>diff.patch has no hunks for this file</Text>
               ) : (
-                <Code format="diff" source={fromFirstHunk(focused.fileDiff)} />
+                <Code format="diff" source={wholeDiff} />
               )
             ) : focused.hunk === null ? (
               <Text dimColor>

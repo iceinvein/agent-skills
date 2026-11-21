@@ -115,6 +115,14 @@ test('mark dismiss without a reason exits 2 and leaves state/events unchanged', 
   expect(await readFile(eventsPath, 'utf8')).toBe(EXISTING)
 })
 
+test('mark with a reason after a verb other than dismiss exits 2 and leaves state/events unchanged', async () => {
+  await seedEvents()
+  const result = await mark(['bugs-1', 'select', 'wrong'])
+  expect(result.exit).toBe(2)
+  expect(result.stderr).toContain('wrong')
+  expect(await readFile(eventsPath, 'utf8')).toBe(EXISTING)
+})
+
 test('a rejected mark on a run with no state/events creates no file', async () => {
   expect((await mark(['nope-1', 'select'])).exit).toBe(2)
   expect(existsSync(eventsPath)).toBe(false)

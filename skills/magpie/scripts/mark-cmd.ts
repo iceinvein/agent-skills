@@ -25,6 +25,11 @@ export async function runMark(input: {
   if (verb === 'dismiss' && !reason) {
     return fail(`invalid dismiss reason ${input.reason} (want ${DISMISS_REASONS.join('|')})`)
   }
+  if (verb !== 'dismiss' && input.reason !== undefined) {
+    return fail(
+      `unexpected ${input.reason} after ${verb} (usage: mark <run-dir> <id> select|deselect|undismiss | dismiss <reason>)`,
+    )
+  }
 
   const findingsPath = join(input.runDir, 'findings.final.json')
   if (!existsSync(findingsPath)) return fail(`${findingsPath} is missing`)
