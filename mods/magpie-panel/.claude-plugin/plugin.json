@@ -1,0 +1,10 @@
+{
+  "name": "magpie-panel",
+  "version": "0.1.0",
+  "description": "Shows a magpie PR review run in a pane beside the chat: findings, diff hunks, selection, dismissal and posting.",
+  "author": {
+    "name": "iceinvein"
+  },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

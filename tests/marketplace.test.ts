@@ -179,12 +179,19 @@ test("buildMarketplace refuses a mod named like a skill, since plugin names are 
 
 // Plugin users install from the default branch, so a bump commit that leaves the
 // marketplace on the old version hides the update until the next release.
-test("the committed marketplace matches the skill manifests (run `bun run build:index` to refresh)", () => {
+test("the committed marketplace matches the skill and mod manifests (run `bun run build:index` to refresh)", () => {
   const repoRoot = join(import.meta.dir, "..");
   const skillsDir = join(repoRoot, "skills");
   const manifests: SkillManifest[] = readdirSync(skillsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(skillsDir, entry.name, "skill.json")))
     .map((entry) => JSON.parse(readFileSync(join(skillsDir, entry.name, "skill.json"), "utf8")));
+  const modsDir = join(repoRoot, "mods");
+  const mods: Array<ModManifest & { dir: string }> = readdirSync(modsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const data = JSON.parse(readFileSync(join(modsDir, entry.name, ".claude-plugin", "plugin.json"), "utf8"));
+      return { name: data.name, description: data.description, version: data.version, author: { name: data.author.name }, dir: entry.name };
+    });
   const committed = JSON.parse(readFileSync(join(repoRoot, ".claude-plugin", "marketplace.json"), "utf8"));
-  expect(committed).toEqual(buildMarketplace(manifests, []));
+  expect(committed).toEqual(buildMarketplace(manifests, mods));
 });
