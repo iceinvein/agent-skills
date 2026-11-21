@@ -90,6 +90,41 @@ buttons = '<button>Post Selected</button><button>Post Recommended</button>' if r
 RENDER
     echo "rendered ${3:-progress} -> $RUN_DIR/screen/${3:-progress}.html"
     ;;
+  view)
+    # Folds state/events last-event-wins as the real view does, so the
+    # selection follows the events the case writes rather than a canned list.
+    python3 - "${2:-$RUN_DIR}" <<'VIEW'
+import json, pathlib, sys
+
+run = pathlib.Path(sys.argv[1])
+selected = set()
+events = run / 'state' / 'events'
+for line in (events.read_text().splitlines() if events.exists() else []):
+    if not line.strip():
+        continue
+    event = json.loads(line)
+    if event['type'] == 'select':
+        selected.add(event['findingId'])
+    elif event['type'] in ('deselect', 'dismiss'):
+        selected.discard(event['findingId'])
+status_path = run / 'post-status.json'
+status = json.loads(status_path.read_text()) if status_path.exists() else {}
+pr = json.loads((run / 'pr.json').read_text())
+findings = []
+for f in json.loads((run / 'findings.final.json').read_text()):
+    raw = status.get(f['id'])
+    state = raw if isinstance(raw, str) or raw is None else raw.get('status')
+    findings.append({
+        'id': f['id'], 'file': f['file'], 'line': f['line'], 'severity': f['severity'],
+        'action': f['risk']['action'], 'title': f['title'], 'description': f['description'],
+        'suggestion': None, 'proof': None, 'hunk': None, 'fileDiff': None,
+        'postStatus': state, 'postMessage': None if isinstance(raw, str) or raw is None else raw.get('message'),
+        'dismissed': None, 'selected': f['id'] in selected,
+        'recommended': f['risk']['action'] in ('must-fix', 'should-fix') and state != 'posted',
+    })
+print(json.dumps({'pr': {'number': pr['number'], 'title': pr['title'], 'url': pr['url']}, 'findings': findings}))
+VIEW
+    ;;
   post)
     ids=""
     while [ $# -gt 0 ]; do
