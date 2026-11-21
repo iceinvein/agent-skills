@@ -215,15 +215,15 @@ The report shows the top 10 recommended (`must-fix`/`should-fix`, highest score 
 
 Append `{stage: report, status: done}` to `$RUN_DIR/log.jsonl` and re-render progress (the render CLI does not log this itself, and `magpie status` needs the `done` entry to resume past `report`).
 
-If the `mcp__magpie-panel__show_findings` tool is available, resolve `$RUN_DIR`, `command -v magpie` and `$PATH` in Bash, then call it with them as `runDir`, `magpieBin` and `path` to open the findings panel.
+If `mcp__magpie-panel__show_findings` is available, resolve `$RUN_DIR`, `command -v magpie` and `$PATH` in Bash, then call it with them as `runDir`, `magpieBin` and `path` to open the findings panel.
 
-Print to the terminal: "Findings ready at <url> and in the magpie panel. Tick the ones you want and click **Post Selected**, or reply `post` here and I'll post whatever you've ticked." Drop "and in the magpie panel" without the tool.
+Print to the terminal: "Findings ready at <url> and in the magpie panel. Tick the ones you want and click **Post Selected**, or reply `post` here and I'll post whatever you've ticked." Drop "and in the magpie panel" unless the call succeeded.
 
 End the turn.
 
 ### 9. Post
 
-Most users tick the checkboxes in the served report and click **Post Selected** (or **Post Recommended**, which takes only the top N above the fold; **Select recommended** ticks the same set); the server posts that batch as one GitHub review with inline threads. **Dismiss** on a finding records a reason (`wrong`, `not-worth-it`, `duplicate`, `style`) and drops it from the recommended set. The agent posts only when the user types `post` (optionally `post 1,3,7` for indices), which takes the CLI path below. Either path records posted ids in `post-status.json`, so the two cannot double-post the same finding.
+Most users tick findings in the report or panel and click **Post Selected** (or **Post Recommended**, which takes only the top N above the fold; **Select recommended** ticks the same set); the server posts that batch as one GitHub review with inline threads. **Dismiss** on a finding records a reason (`wrong`, `not-worth-it`, `duplicate`, `style`) and drops it from the recommended set. The agent posts only when the user types `post` (optionally `post 1,3,7` for indices), which takes the CLI path below. Either path records posted ids in `post-status.json`, so the two cannot double-post the same finding.
 
 When the user types `post`, run `magpie view "$RUN_DIR"` and take the ids whose `selected` is true (report and panel ticks, already folded). Merge any explicit indices the user named (1-based, against `findings.final.json` in file order). If nothing is selected, say so and ask rather than posting an empty batch. Then post via the CLI:
 
