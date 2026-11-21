@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { readHistory } from './history.ts'
-import { readDismissed } from './labels.ts'
+import { foldSelection, readDismissed, readJsonLines } from './labels.ts'
 import { describePreviousPosted } from './previous-findings.ts'
 import { readProofDropped } from './proof-cmd.ts'
 import { type PostStatusMap, parseClosingIssues, renderFindingsToDisk } from './render-findings.ts'
@@ -155,6 +155,7 @@ export async function runRender(
       null,
     )) ?? undefined
   const dismissed = await readDismissed(runDir)
+  const selectedIds = foldSelection(await readJsonLines(join(runDir, 'state', 'events')))
   const { previous } = await readHistory(runDir)
   const previousRun = previous ? (describePreviousPosted(previous) ?? undefined) : undefined
   const unreviewed = await readShardCoverage(runDir)
@@ -175,6 +176,7 @@ export async function runRender(
       ...(unreviewed ? { unreviewed } : {}),
       disproved,
       dismissed,
+      selectedIds,
       topN: opts.topN ?? DEFAULT_TOP_N,
     },
     outPath,

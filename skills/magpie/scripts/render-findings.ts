@@ -63,6 +63,8 @@ export type RenderFindingsInput = {
   highlighter: Highlighter
   /** Finding id to dismiss reason, folded from state/events. */
   dismissed: Map<string, string>
+  /** Finding ids ticked in state/events. Absent where no run's events are read, so nothing is ticked. */
+  selectedIds?: Set<string>
   /** How many findings the issues view recommends before folding the rest. */
   topN: number
   /** Where diff.patch came from. Absent means gh, which needs no note. */
@@ -270,7 +272,7 @@ export function renderFindingsHtml(input: RenderFindingsInput): string {
   const files = input.files ?? []
   const diff = input.diff ?? ''
   const splitDiffs = splitDiffByFile(diff)
-  const selectedIds = new Set<string>()
+  const selectedIds = input.selectedIds ?? new Set<string>()
   const { dismissed, topN } = input
   const briefHtml = briefBlock(input.brief, input.issues ?? [])
 

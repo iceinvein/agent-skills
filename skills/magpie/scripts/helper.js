@@ -218,6 +218,39 @@
     if (postSel) postSel.disabled = ids.size === 0
   }
 
+  // Ticks already live in state/events, so applying them must not post events
+  // back; posted ids get the checked, disabled state a fresh render gives them.
+  function applySelection(selection) {
+    const selected = new Set(selection.selected)
+    const posted = new Set(selection.posted)
+    for (const id of posted) applyResult({ id, status: 'posted' })
+    for (const cb of allCheckboxes()) {
+      if (cb.disabled) continue
+      cb.checked = selected.has(cb.dataset.findingId)
+    }
+    recountSelected()
+  }
+
+  async function syncSelection() {
+    let selection
+    try {
+      const r = await fetch('/selection')
+      selection = await r.json()
+      if (!r.ok) {
+        showStatus(
+          `Could not load selection: ${selection?.error || `HTTP ${r.status}`}`,
+          'warn',
+          true,
+        )
+        return
+      }
+    } catch (err) {
+      showStatus(`Could not load selection: ${err?.message || err}`, 'warn', true)
+      return
+    }
+    applySelection(selection)
+  }
+
   function restoreSelection() {
     const persisted = readPersistedSelection()
     if (persisted.size === 0) return
@@ -518,7 +551,7 @@
   function applyReviewResult(result) {
     if (!result) return
     for (const c of result.comments || []) {
-      if (c.status === 'posted') {
+      if (c.status === 'posted' || c.status === 'already-posted') {
         for (const el of findAnnotation(c.id)) {
           el.setAttribute('data-posted', 'true')
           const chip = el.querySelector('.status-chip')
@@ -544,12 +577,14 @@
     }
     updateSelectedCount()
     const okCount = (result.comments || []).filter((c) => c.status === 'posted').length
+    const alreadyCount = (result.comments || []).filter((c) => c.status === 'already-posted').length
     const failCount = (result.comments || []).filter((c) => c.status === 'failed').length
     const reviewBit = result.reviewId ? ` (review ${result.reviewId})` : ''
+    const alreadyBit = alreadyCount > 0 ? `, ${alreadyCount} already posted` : ''
     if (failCount === 0) {
-      showStatus(`Posted ${okCount}${reviewBit}.`, 'ok')
+      showStatus(`Posted ${okCount}${alreadyBit}${reviewBit}.`, 'ok')
     } else {
-      showStatus(`Posted ${okCount}, ${failCount} failed${reviewBit}.`, 'warn', true)
+      showStatus(`Posted ${okCount}${alreadyBit}, ${failCount} failed${reviewBit}.`, 'warn', true)
     }
   }
 
@@ -791,7 +826,9 @@
       }
     })
 
-    restoreSelection()
+    // While live, state/events holds the ticks (syncSelection); localStorage
+    // seeds only a report opened with no server behind it.
+    if (!isLive) restoreSelection()
     recountSelected()
   }
 
@@ -807,6 +844,9 @@
         if (!isLive) document.documentElement.dataset.mode = 'archived'
         bind()
         if (isLive) {
+          // Switching back from the terminal is when panel ticks may have changed.
+          void syncSelection()
+          window.addEventListener('focus', () => void syncSelection())
           setInterval(() => {
             fetch('/heartbeat', { method: 'POST' }).catch(() => {})
           }, 30_000)

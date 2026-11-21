@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runRender } from '../render-cmd.ts'
@@ -334,3 +334,17 @@ for (const bad of ['0', '-2', '2.5', 'ten']) {
     expect(await readdir(join(runDir, 'screen'))).toEqual([])
   })
 }
+
+test('render findings ticks the findings the run selected in state/events', async () => {
+  await cp(new URL('../../fixtures/example-pr', import.meta.url).pathname, runDir, {
+    recursive: true,
+  })
+  await writeFile(
+    join(runDir, 'state', 'events'),
+    `${JSON.stringify({ type: 'select', findingId: 'bugs-1', timestamp: 1 })}\n`,
+  )
+  expect(await runRender(runDir, 'findings')).toBe(0)
+  const html = await readFile(join(runDir, 'screen', 'findings.html'), 'utf8')
+  expect(html).toMatch(/data-finding-id="bugs-1" checked aria-label/)
+  expect(html).not.toMatch(/data-finding-id="perf-2" checked/)
+})

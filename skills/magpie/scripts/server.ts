@@ -1,6 +1,6 @@
 import { appendFile, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseVia } from './labels.ts'
+import { foldSelection, parseVia, readJsonLines } from './labels.ts'
 import { parseRepoFromUrl, postFindingsAsReview } from './post-cmd.ts'
 
 export type ServerHandle = {
@@ -45,6 +45,18 @@ async function newestScreenPath(runDir: string): Promise<string | null> {
   return bestPath
 }
 
+/** post-status.json is written by the post routes; a run that has posted nothing has none. */
+async function readPostStatus(runDir: string): Promise<Record<string, unknown>> {
+  let text: string
+  try {
+    text = await readFile(join(runDir, 'post-status.json'), 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw err
+  }
+  return JSON.parse(text) as Record<string, unknown>
+}
+
 const HELPER_PATH = new URL('./helper.js', import.meta.url).pathname
 
 async function readScreenHtml(htmlPath: string): Promise<string> {
@@ -73,6 +85,16 @@ export async function startServer(input: StartServerInput): Promise<ServerHandle
         const body = await req.text()
         await appendFile(events, `${body.trim()}\n`)
         return new Response('ok')
+      }
+      if (req.method === 'GET' && url.pathname === '/selection') {
+        try {
+          const selected = foldSelection(await readJsonLines(events))
+          const postStatus = await readPostStatus(runDir)
+          const posted = Object.keys(postStatus).filter((id) => postStatus[id] === 'posted')
+          return Response.json({ selected: Array.from(selected), posted })
+        } catch (err) {
+          return Response.json({ error: (err as Error).message ?? String(err) }, { status: 500 })
+        }
       }
       if (req.method === 'POST' && url.pathname === '/heartbeat') {
         return new Response('ok')
@@ -164,8 +186,13 @@ export async function startServer(input: StartServerInput): Promise<ServerHandle
             dryRun: process.env.MAGPIE_DRY_RUN_POST === '1',
             ...(via ? { via } : {}),
           })
+          // A null reviewId is a failure only when gh was asked for a review; with
+          // every id already posted, nothing was sent.
+          const allAlreadyPosted = result.comments.every((c) => c.status === 'already-posted')
           const status =
-            result.reviewId == null && process.env.MAGPIE_DRY_RUN_POST !== '1' ? 502 : 200
+            result.reviewId == null && process.env.MAGPIE_DRY_RUN_POST !== '1' && !allAlreadyPosted
+              ? 502
+              : 200
           return new Response(JSON.stringify(result), {
             status,
             headers: { 'content-type': 'application/json' },

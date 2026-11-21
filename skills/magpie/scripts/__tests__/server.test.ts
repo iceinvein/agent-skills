@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type ServerHandle, startServer } from '../server.ts'
@@ -326,4 +326,71 @@ test('POST /api/post-review answers an already-posted id already-posted and send
     else process.env.MAGPIE_GH_BIN = previousGh
     await rm(ghDir, { recursive: true, force: true })
   }
+})
+
+test('GET /selection folds the posted events and lists the posted ids', async () => {
+  await cp(new URL('../../fixtures/example-pr', import.meta.url).pathname, runDir, {
+    recursive: true,
+  })
+  server = await startServer({ runDir, idleMs: 60_000 })
+  for (const [type, findingId] of [
+    ['select', 'bugs-1'],
+    ['select', 'code-smells-1'],
+    ['deselect', 'bugs-1'],
+  ]) {
+    await fetch(`${server.url}/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, findingId, timestamp: 1 }),
+    })
+  }
+  const res = await fetch(`${server.url}/selection`)
+  expect(res.status).toBe(200)
+  expect(await res.json()).toEqual({
+    selected: ['code-smells-1'],
+    posted: ['security-1', 'arch-1'],
+  })
+})
+
+async function withGh(script: string, run: () => Promise<void>): Promise<void> {
+  const ghDir = await mkdtemp(join(tmpdir(), 'magpie-server-gh-'))
+  const ghBin = join(ghDir, 'gh.sh')
+  await writeFile(ghBin, `#!/usr/bin/env bash\n${script}\n`)
+  await Bun.spawn(['chmod', '+x', ghBin]).exited
+  const previousGh = process.env.MAGPIE_GH_BIN
+  process.env.MAGPIE_GH_BIN = ghBin
+  try {
+    await run()
+  } finally {
+    if (previousGh === undefined) delete process.env.MAGPIE_GH_BIN
+    else process.env.MAGPIE_GH_BIN = previousGh
+    await rm(ghDir, { recursive: true, force: true })
+  }
+}
+
+test('POST /api/post-review answers 200 when every id was already posted', async () => {
+  await withGh('cat > /dev/null\necho \'{"id": 77}\'', async () => {
+    await seedPostable('findings.json')
+    await writeFile(join(runDir, 'post-status.json'), JSON.stringify({ 'sec-1': 'posted' }))
+    server = await startServer({ runDir, idleMs: 60_000 })
+    const res = await fetch(`${server.url}/api/post-review`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ findingIds: ['sec-1'], via: 'selected' }),
+    })
+    expect(res.status).toBe(200)
+  })
+})
+
+test('POST /api/post-review answers 502 when gh creates no review', async () => {
+  await withGh('cat > /dev/null\necho "HTTP 422" >&2\nexit 1', async () => {
+    await seedPostable('findings.json')
+    server = await startServer({ runDir, idleMs: 60_000 })
+    const res = await fetch(`${server.url}/api/post-review`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ findingIds: ['sec-1'], via: 'selected' }),
+    })
+    expect(res.status).toBe(502)
+  })
 })

@@ -64,6 +64,19 @@ test('empty findings renders the page shell with an empty-state message', () => 
   expect(html).toContain('No findings')
 })
 
+test('a finding in selectedIds renders its checkbox checked and the others unchecked', () => {
+  const html = renderFindingsHtml({
+    findings: SAMPLE_FINDINGS,
+    postStatus: {},
+    selectedIds: new Set(['a']),
+    dismissed: new Map(),
+    topN: DEFAULT_TOP_N,
+    highlighter: hl,
+  })
+  expect(html).toMatch(/data-finding-id="a" checked aria-label/)
+  expect(html).not.toMatch(/data-finding-id="b" checked/)
+})
+
 test('emits the two-tab segmented control with Files and All Issues buttons', () => {
   const html = renderFindingsHtml({
     findings: SAMPLE_FINDINGS,
