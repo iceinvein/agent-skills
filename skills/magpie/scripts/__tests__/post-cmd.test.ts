@@ -850,6 +850,35 @@ describe('runPostReview', () => {
     ])
   })
 
+  test('reports an id that is no finding as unknown-id and sends no review', async () => {
+    const gh = await recordingGh(dir)
+    const r = await runPostReview({ runDir: dir, findingIds: ['no-such-finding'], ghBin: gh.bin })
+    expect(r).toEqual({
+      ok: true,
+      reviewId: null,
+      results: [{ id: 'no-such-finding', status: 'unknown-id' }],
+    })
+    expect(await gh.calls()).toHaveLength(0)
+  })
+
+  test('never records an id that is no finding in post-status.json', async () => {
+    const gh = await recordingGh(dir)
+    await runPostReview({ runDir: dir, findingIds: ['no-such-finding', 'bugs-1'], ghBin: gh.bin })
+    const status = JSON.parse(await readFile(join(dir, 'post-status.json'), 'utf8'))
+    expect(status['no-such-finding']).toBeUndefined()
+    expect(status['bugs-1']).toBe('posted')
+  })
+
+  test('posts an id given twice as one inline comment and reports it once', async () => {
+    const gh = await recordingGh(dir)
+    const r = await runPostReview({ runDir: dir, findingIds: ['bugs-1', 'bugs-1'], ghBin: gh.bin })
+    const calls = await gh.calls()
+    const payload = JSON.parse(calls[0] as string) as { comments: unknown[] }
+    expect(calls).toHaveLength(1)
+    expect(payload.comments).toHaveLength(1)
+    expect(r.results).toEqual([{ id: 'bugs-1', status: 'posted' }])
+  })
+
   test('is ok with no review when every id was already posted', async () => {
     const gh = await recordingGh(dir)
     const r = await runPostReview({

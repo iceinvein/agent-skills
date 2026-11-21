@@ -504,7 +504,7 @@ export type PostReviewInput = {
 
 export type PostReviewCommentResult = {
   id: string
-  status: 'posted' | 'failed' | 'already-posted'
+  status: 'posted' | 'failed' | 'already-posted' | 'unknown-id'
   message?: string
 }
 
@@ -588,8 +588,12 @@ export async function postFindingsAsReview(input: PostReviewInput): Promise<Post
   // before the other posted still offers those ids, so the guard lives here
   // rather than in either caller.
   const priorStatus = await readPostStatus(input.runDir)
-  const alreadyPosted = new Set(input.findingIds.filter((id) => priorStatus[id] === 'posted'))
-  const toPost = input.findingIds.filter((id) => !alreadyPosted.has(id))
+  const findingIds = [...new Set(input.findingIds)]
+  const unknownIds = new Set(findingIds.filter((id) => !byId.has(id) && !strictById.has(id)))
+  const alreadyPosted = new Set(
+    findingIds.filter((id) => !unknownIds.has(id) && priorStatus[id] === 'posted'),
+  )
+  const toPost = findingIds.filter((id) => !unknownIds.has(id) && !alreadyPosted.has(id))
 
   // Partition into inline (has file + line in diff) and unplaced (everything else).
   type InlineComment = { path: string; line: number; side: 'RIGHT'; body: string }
@@ -668,7 +672,8 @@ export async function postFindingsAsReview(input: PostReviewInput): Promise<Post
 
   const demoted = new Set(demotedIds)
   const buildCommentResults = (status: 'posted' | 'failed', message?: string) =>
-    input.findingIds.map((id): PostReviewCommentResult => {
+    findingIds.map((id): PostReviewCommentResult => {
+      if (unknownIds.has(id)) return { id, status: 'unknown-id' }
       if (alreadyPosted.has(id)) return { id, status: 'already-posted' }
       const base: PostReviewCommentResult = { id, status }
       const m =

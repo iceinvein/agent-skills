@@ -187,10 +187,12 @@ export async function startServer(input: StartServerInput): Promise<ServerHandle
             ...(via ? { via } : {}),
           })
           // A null reviewId is a failure only when gh was asked for a review; with
-          // every id already posted, nothing was sent.
-          const allAlreadyPosted = result.comments.every((c) => c.status === 'already-posted')
+          // every id already posted or no finding, nothing was sent.
+          const nothingSent = result.comments.every(
+            (c) => c.status === 'already-posted' || c.status === 'unknown-id',
+          )
           const status =
-            result.reviewId == null && process.env.MAGPIE_DRY_RUN_POST !== '1' && !allAlreadyPosted
+            result.reviewId == null && process.env.MAGPIE_DRY_RUN_POST !== '1' && !nothingSent
               ? 502
               : 200
           return new Response(JSON.stringify(result), {

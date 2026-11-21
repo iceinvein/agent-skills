@@ -171,6 +171,14 @@ test('a malformed events line exits 2 naming the line', async () => {
   expect(result.stderr).toContain(`${join(runDir, 'state', 'events')}:2 is not valid JSON`)
 })
 
+test('a malformed post-status.json exits 2 with one stderr line naming it', async () => {
+  await writeFile(join(runDir, 'post-status.json'), '{ not json')
+  const result = await view()
+  expect(result.exit).toBe(2)
+  expect(result.stderr).toStartWith(`view: ${join(runDir, 'post-status.json')}`)
+  expect(result.stderr.trimEnd().split('\n')).toHaveLength(1)
+})
+
 test('a run without pr.json exits 2', async () => {
   await rm(join(runDir, 'pr.json'))
   const result = await view()

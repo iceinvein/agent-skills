@@ -97,7 +97,16 @@ export async function runView(runDir: string, top: number): Promise<number> {
   }
 
   const statusPath = join(runDir, 'post-status.json')
-  const postStatus = existsSync(statusPath) ? ((await readJson(statusPath)) as PostStatusMap) : {}
+  let postStatus: PostStatusMap = {}
+  if (existsSync(statusPath)) {
+    try {
+      postStatus = (await readJson(statusPath)) as PostStatusMap
+    } catch (err) {
+      return fail(
+        `${statusPath} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    }
+  }
   const diffPath = join(runDir, 'diff.patch')
   const sections = existsSync(diffPath)
     ? splitDiffByFile(await readFile(diffPath, 'utf8'))
