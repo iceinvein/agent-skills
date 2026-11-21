@@ -112,9 +112,9 @@
       ]
     },
     {
-      "id": "post-folds-events-last-event-wins",
+      "id": "post-reads-selection-from-magpie-view",
       "states": "SKILL.md: 9. Post",
-      "origin": "commit:1762265",
+      "origin": "docs/specs/2026-11-20-magpie-panel.md",
       "cases": [
         "post-folds-selection-events"
       ]

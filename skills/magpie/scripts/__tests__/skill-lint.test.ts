@@ -548,3 +548,26 @@ test('stages 8 to 10 name the top-N fold, Dismiss, and labels.json', async () =>
   expect(post).toMatch(/Post Recommended[^\n]*top/)
   expect(await skillSection('### 10. Cleanup')).toContain('labels.json')
 })
+
+test('stage 8 opens the magpie panel with the run dir, magpie path and PATH when the mod is installed', async () => {
+  const section = await skillSection('### 8. Report')
+  expect(section).toContain('mcp__magpie-panel__show_findings')
+  // The mod runs magpie without a shell, so it needs the resolved binary and
+  // the Bash tool's PATH rather than variable names it cannot expand.
+  expect(section).toContain('command -v magpie')
+  expect(section).toMatch(/runDir[\s\S]*magpieBin[\s\S]*path/)
+})
+
+test("stage 8's closing line names both the report URL and the panel", async () => {
+  const section = await skillSection('### 8. Report')
+  const closing = section.match(/^Print to the terminal: .*$/gm) ?? []
+  expect(closing.some((line) => line.includes('<url>') && /panel/i.test(line))).toBe(true)
+})
+
+test('stage 9 takes the selection from magpie view rather than folding state/events by hand', async () => {
+  const section = await skillSection('### 9. Post')
+  expect(section).toContain('magpie view "$RUN_DIR"')
+  expect(section).toContain('`selected`')
+  expect(section).not.toMatch(/LAST event/i)
+  expect(section).not.toContain('state/events')
+})
