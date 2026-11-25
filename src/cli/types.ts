@@ -1,4 +1,4 @@
-export const TOOL_NAMES = ["claude", "cursor", "codex", "gemini"] as const;
+export const TOOL_NAMES = ["claude", "cursor", "codex", "gemini", "antigravity"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 export const SKILL_TYPES = ["prompt", "code", "hybrid"] as const;

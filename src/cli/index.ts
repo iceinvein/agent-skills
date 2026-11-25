@@ -114,6 +114,7 @@ const TOOL_DIRS: Partial<Record<ToolName, string>> = {
   claude: ".claude",
   cursor: ".cursor",
   gemini: ".gemini",
+  antigravity: ".agents",
 };
 
 async function resolveTargetTools(
@@ -137,7 +138,7 @@ async function resolveTargetTools(
 
   if (!process.stdin.isTTY) {
     console.error(
-      "Error: no tools detected and no TTY for prompting. Pass --tool <claude|cursor|codex|gemini>.",
+      "Error: no tools detected and no TTY for prompting. Pass --tool <claude|cursor|codex|gemini|antigravity>.",
     );
     return null;
   }

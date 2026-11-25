@@ -46,6 +46,13 @@ test("detects multiple tools", async () => {
   expect(tools.length).toBe(2);
 });
 
+// .agents/ is shared by Codex and Antigravity, so it names neither harness.
+test("detects no tools from an .agents/ directory alone", async () => {
+  mkdirSync(join(TMP, ".agents"), { recursive: true });
+  const tools = await detectTools(TMP);
+  expect(tools).toEqual([]);
+});
+
 test("returns empty array when no tools detected", async () => {
   const tools = await detectTools(TMP);
   expect(tools).toEqual([]);

@@ -20,7 +20,7 @@ bunx @iceinvein/agent-skills install <skill> [<skill> ...]   # one or more
 bunx @iceinvein/agent-skills install                         # no args: opens picker
 ```
 
-Auto-detects Claude Code, Cursor, Codex, or Gemini CLI. Use `--tool claude` to target one, `-g` to install globally.
+Auto-detects Claude Code, Cursor, Codex, or Gemini CLI. Antigravity is not auto-detected; install for it with `--tool antigravity`. Use `--tool claude` to target one, `-g` to install globally.
 
 ### Claude Code plugin
 
