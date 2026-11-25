@@ -294,3 +294,33 @@ test("with no board dir, config dir or home, no verb writes anywhere", () => {
 	expect(existsSync(join("/.claude/sluice/board/runs", `%2F${unique}`))).toBe(false);
 	expect(existsSync(join("/.claude/sluice/board/sessions", `${unique}.json`))).toBe(false);
 });
+
+describe("the host's own root", () => {
+	function hostRun(vars: Record<string, string>, ...args: string[]) {
+		const env: Record<string, string> = {};
+		for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
+		for (const k of ["CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CODEX_THREAD_ID", "CODEX_HOME", "ANTIGRAVITY_CONVERSATION_ID", "SLUICE_HOST", "SLUICE_BOARD_DIR"]) delete env[k];
+		const proc = Bun.spawnSync({ cmd: ["bash", SCRIPT, ...args], env: { ...env, ...vars }, timeout: 5000 });
+		return { code: proc.exitCode, err: proc.stderr.toString() };
+	}
+
+	test("under codex a session entry is written under the codex state root", () => {
+		const home = board();
+		expect(hostRun({ HOME: home, CODEX_THREAD_ID: "c1" }, "session", "c1", "fast", "/t").code).toBe(0);
+		expect(session(join(home, ".codex", "sluice", "board"), "c1").channel).toBe("fast");
+	});
+
+	test("under antigravity a run pointer is written under the antigravity state root", () => {
+		const home = board();
+		expect(hostRun({ HOME: home, ANTIGRAVITY_CONVERSATION_ID: "a1" }, "run-add", "/a").code).toBe(0);
+		expect(readFileSync(join(home, ".gemini", "sluice", "board", "runs", "%2Fa"), "utf8")).toBe("/a\n");
+	});
+
+	test("prune sweeps a dead pointer from another host's root", () => {
+		const home = board();
+		mkdirSync(join(home, ".codex", "sluice", "board", "runs"), { recursive: true });
+		writeFileSync(join(home, ".codex", "sluice", "board", "runs", "%2Fno%2Fsuch%2Ftree"), "/no/such/tree\n");
+		expect(hostRun({ HOME: home, CLAUDE_CODE_SESSION_ID: "s1" }, "prune").code).toBe(0);
+		expect(existsSync(join(home, ".codex", "sluice", "board", "runs", "%2Fno%2Fsuch%2Ftree"))).toBe(false);
+	});
+});

@@ -43,7 +43,9 @@
 # neither records anything. Its exit 1 also covers a tree whose changed tests
 # cannot be read.
 #
-# --session <id> names the session asking (default: $CLAUDE_CODE_SESSION_ID).
+# --session <id> names the session asking (default: the host's own session id,
+# from host.sh: $CLAUDE_CODE_SESSION_ID, $CODEX_THREAD_ID or
+# $ANTIGRAVITY_CONVERSATION_ID).
 # `init` records it in the run and leaves <main tree>/.sluice/sessions/<id>
 # naming the tree the run is in, so that session finds its run from the main
 # tree however many other runs the set holds.
@@ -61,6 +63,8 @@
 # becomes the next flag and the field holds a flag name.
 
 set -uo pipefail
+
+source "$(dirname "$0")/host.sh"
 
 STATUSES="todo active review done blocked"
 CHANNELS="bypass fast main deep"
@@ -109,7 +113,7 @@ in_set() {
 # subcommand's own flag loop ever sees it. Everything after `--` is verify's
 # command, kept verbatim: a `--dir` in it belongs to that command, not to us.
 DIR="$PWD"
-SESSION="${CLAUDE_CODE_SESSION_ID-}"
+SESSION="$(sluice_session)"
 ARGS=()
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -589,12 +593,12 @@ $(cd "$MAIN_ROOT" && pwd -P)"
 	# stamp. A missing line or one gc has pruned is unknown, and guessing a base
 	# would prove the tests against code they were never changed from.
 	if [ -z "$BASE" ]; then
-		SID="${CLAUDE_CODE_SESSION_ID-}"
-		[ -n "$SID" ] || { err "tests-changed needs --base <ref> when CLAUDE_CODE_SESSION_ID is not set"; exit 4; }
+		SID="$(sluice_session)"
+		[ -n "$SID" ] || { err "tests-changed needs --base <ref> when the host gives no session id"; exit 4; }
 		case "$SID" in
 			*/* | .*) err "session id $SID is not a stamp name; pass --base <ref>"; exit 4 ;;
 		esac
-		BASE="$(sed -n 3p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sluice/stamps/$SID" 2>/dev/null)"
+		BASE="$(sed -n 3p "$(sluice_state_root "$(sluice_host)")/stamps/$SID" 2>/dev/null)"
 		[ -n "$BASE" ] || { err "the session stamp holds no base commit, so the base is unknown; pass --base <ref>"; exit 4; }
 	fi
 	BASE_SHA="$(git -C "$TREE" rev-parse --verify --quiet "$BASE^{commit}" 2>/dev/null)"

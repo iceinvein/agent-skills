@@ -9,9 +9,12 @@
 #   board-index.sh handback <id> [--keep-deep]
 #   board-index.sh prune
 #
-# The root is $SLUICE_BOARD_DIR, else $CLAUDE_CONFIG_DIR/sluice/board, else
-# $HOME/.claude/sluice/board. With none of the three set there is nowhere safe
-# to write, so every verb exits 0 having written nothing. Runs live at
+# Entries are written under $SLUICE_BOARD_DIR, else under the board of the host
+# this runs in (host.sh's sluice_state_root, plus /board), with Claude's board
+# standing in outside any host, where every entry went before there were others.
+# prune sweeps every host's board. A board whose root would be built from an
+# empty HOME is nowhere safe to write, so with no root at all every verb exits 0
+# having written nothing. Runs live at
 # <root>/runs/<key>, one line naming the tree, where <key> is the tree with %
 # encoded as %25 and / as %2F. Sessions live at <root>/sessions/<id>.json.
 #
@@ -21,6 +24,8 @@
 # Exit: 0 ok, 1 could not write, 4 bad arguments, 5 jq missing.
 
 set -u
+
+source "$(dirname "$0")/host.sh"
 
 err() { echo "board-index.sh: $*" >&2; }
 
@@ -65,14 +70,29 @@ case "$verb" in
 	*) usage ;;
 esac
 
+# A root built from an empty HOME would sit at the filesystem root, so a host
+# counts only when HOME, or the variable it reads in place of HOME, is set.
+anchored() { # <host>
+	case "$1" in
+		claude) [ -n "${CLAUDE_CONFIG_DIR:-}" ] || [ -n "${HOME:-}" ] ;;
+		codex) [ -n "${CODEX_HOME:-}" ] || [ -n "${HOME:-}" ] ;;
+		*) [ -n "${HOME:-}" ] ;;
+	esac
+}
+
 if [ -n "${SLUICE_BOARD_DIR:-}" ]; then
 	ROOT="$SLUICE_BOARD_DIR"
-elif [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
-	ROOT="$CLAUDE_CONFIG_DIR/sluice/board"
-elif [ -n "${HOME:-}" ]; then
-	ROOT="$HOME/.claude/sluice/board"
+	ROOTS=("$ROOT")
 else
-	exit 0
+	host="$(sluice_host)"
+	[ "$host" != unknown ] || host=claude
+	anchored "$host" || exit 0
+	ROOT="$(sluice_state_root "$host")" || exit 4
+	ROOT="$ROOT/board"
+	ROOTS=()
+	for h in claude codex antigravity; do
+		anchored "$h" && ROOTS+=("$(sluice_state_root "$h")/board")
+	done
 fi
 
 case "$verb" in
@@ -125,35 +145,37 @@ case "$verb" in
 		;;
 	prune)
 		need_jq
-		# The builtin read rather than a process per pointer, because prune runs
-		# on every init and route and pointers pile up; read whole, so a tree
-		# path holding a newline still names its tree. read -d '' stops at EOF
-		# with a non-zero status, so a failed open is told from a short read by
-		# whether the file is readable; a pointer that cannot be read is kept.
-		for f in "$ROOT"/runs/*; do
-			[ -f "$f" ] || continue
-			tree=""
-			{ IFS= read -r -d '' tree; } 2>/dev/null <"$f" || [ -n "$tree" ] || [ -r "$f" ] || continue
-			tree="${tree%$'\n'}"
-			[ -f "$tree/.sluice/run.json" ] || rm -f "$f"
-		done
-		# One jq for every session rather than one each, because prune runs on
-		# every route and a jq per file made each route slower than the last day
-		# of sessions. Contents go on stdin as NUL-separated name and contents
-		# records, as board.sh feeds them, so no count of files meets the argv
-		# limit. Anything unreadable or unparseable comes back to be removed.
-		for f in "$ROOT"/sessions/*.json; do
-			[ -f "$f" ] || continue
-			entry=""
-			{ IFS= read -r -d '' entry; } 2>/dev/null <"$f"
-			printf '%s\0%s\0' "$f" "$entry"
-		done | jq -R -s -j '
-			(split("\u0000") | .[:-1]) as $p
-			| range(0; $p | length; 2)
-			| select(($p[. + 1] | try (fromjson | (now - (.updated | fromdateiso8601)) <= 86400) catch false) != true)
-			| $p[.] + "\u0000"
-		' 2>/dev/null | while IFS= read -r -d '' f; do
-			rm -f "$f"
+		for root in "${ROOTS[@]}"; do
+			# The builtin read rather than a process per pointer, because prune runs
+			# on every init and route and pointers pile up; read whole, so a tree
+			# path holding a newline still names its tree. read -d '' stops at EOF
+			# with a non-zero status, so a failed open is told from a short read by
+			# whether the file is readable; a pointer that cannot be read is kept.
+			for f in "$root"/runs/*; do
+				[ -f "$f" ] || continue
+				tree=""
+				{ IFS= read -r -d '' tree; } 2>/dev/null <"$f" || [ -n "$tree" ] || [ -r "$f" ] || continue
+				tree="${tree%$'\n'}"
+				[ -f "$tree/.sluice/run.json" ] || rm -f "$f"
+			done
+			# One jq for every session rather than one each, because prune runs on
+			# every route and a jq per file made each route slower than the last day
+			# of sessions. Contents go on stdin as NUL-separated name and contents
+			# records, as board.sh feeds them, so no count of files meets the argv
+			# limit. Anything unreadable or unparseable comes back to be removed.
+			for f in "$root"/sessions/*.json; do
+				[ -f "$f" ] || continue
+				entry=""
+				{ IFS= read -r -d '' entry; } 2>/dev/null <"$f"
+				printf '%s\0%s\0' "$f" "$entry"
+			done | jq -R -s -j '
+				(split("\u0000") | .[:-1]) as $p
+				| range(0; $p | length; 2)
+				| select(($p[. + 1] | try (fromjson | (now - (.updated | fromdateiso8601)) <= 86400) catch false) != true)
+				| $p[.] + "\u0000"
+			' 2>/dev/null | while IFS= read -r -d '' f; do
+				rm -f "$f"
+			done
 		done
 		;;
 esac

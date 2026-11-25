@@ -6,12 +6,16 @@
 #
 # --json prints the combined state instead of drawing it. --watch redraws every
 # <seconds> (default 2) until interrupted. The index is read, never written.
-# The root is $SLUICE_BOARD_DIR, else $CLAUDE_CONFIG_DIR/sluice/board, else
-# $HOME/.claude/sluice/board; with none of the three set the index is empty.
+# The index is read from $SLUICE_BOARD_DIR, else from every host's board
+# (host.sh's sluice_board_roots), so runs and sessions from Claude, Codex and
+# Antigravity share one board. A host whose board would be built from an empty
+# HOME is left out, and with none left the index is empty.
 #
 # Exit: 0 ok, 4 bad arguments, 5 jq missing, 6 the board could not be read.
 
 set -u
+
+source "$(dirname "$0")/host.sh"
 
 err() { echo "board.sh: $*" >&2; }
 
@@ -52,14 +56,25 @@ fi
 
 command -v jq >/dev/null 2>&1 || { err "jq is required"; exit 5; }
 
-if [ -n "${SLUICE_BOARD_DIR:-}" ]; then
-	ROOT="$SLUICE_BOARD_DIR"
-elif [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
-	ROOT="$CLAUDE_CONFIG_DIR/sluice/board"
-elif [ -n "${HOME:-}" ]; then
-	ROOT="$HOME/.claude/sluice/board"
+# A root built from an empty HOME would sit at the filesystem root, so a host
+# counts only when HOME, or the variable it reads in place of HOME, is set.
+anchored() { # <host>
+	case "$1" in
+		claude) [ -n "${CLAUDE_CONFIG_DIR:-}" ] || [ -n "${HOME:-}" ] ;;
+		codex) [ -n "${CODEX_HOME:-}" ] || [ -n "${HOME:-}" ] ;;
+		*) [ -n "${HOME:-}" ] ;;
+	esac
+}
+
+ROOTS=()
+if [ -n "${SLUICE_BOARD_DIR:-}" ] || [ -n "${HOME:-}" ]; then
+	while IFS= read -r root; do
+		ROOTS+=("$root")
+	done < <(sluice_board_roots)
 else
-	ROOT=""
+	for h in claude codex antigravity; do
+		anchored "$h" && ROOTS+=("$(sluice_state_root "$h")/board")
+	done
 fi
 
 ESC="$(printf '\033')"
@@ -77,50 +92,67 @@ paint() { # <sgr> <text>
 	fi
 }
 
+# Two hosts can resolve to one directory (CODEX_HOME set to Claude's config
+# dir, say), and reading it twice would list each of its sessions twice. A root
+# not created yet has no real path, and is kept as written.
+UNIQUE=()
+REALS=()
+for root in "${ROOTS[@]+"${ROOTS[@]}"}"; do
+	real="$(cd "$root" 2>/dev/null && pwd -P)" || real="$root"
+	seen=0
+	for r in "${REALS[@]+"${REALS[@]}"}"; do
+		[ "$r" = "$real" ] && seen=1
+	done
+	[ "$seen" = 1 ] && continue
+	REALS+=("$real")
+	UNIQUE+=("$root")
+done
+ROOTS=("${UNIQUE[@]+"${UNIQUE[@]}"}")
+
 # The board polls for hours while runs close and sessions are pruned under it,
 # so each file is read into a variable first and skipped when that read fails,
 # and jq gets contents rather than paths that may be gone by the time it opens
 # them. The read is the builtin, so a frame spawns no process per file. TREES
 # keeps each run's path by index, so a path holding a newline or a tab reaches
 # status.sh whole rather than through a line-split read. KEYS and VALUES are
-# the records emit hands jq. Returns 1 when the root, runs/ or sessions/
+# the records emit hands jq. Returns 1 when any root, runs/ or sessions/
 # exists but cannot be listed: one not yet created is empty, since nothing has
 # been written there, but one that cannot be read would draw as nothing running
 # when it may hold every run on the machine.
 gather() {
-	local n=0 f tree run entry d
+	local n=0 m=0 f tree run entry d root
 	TREES=()
 	KEYS=()
 	VALUES=()
-	[ -n "$ROOT" ] || return 0
-	for d in "$ROOT" "$ROOT/runs" "$ROOT/sessions"; do
-		if [ -e "$d" ] || [ -L "$d" ]; then
-			[ -d "$d" ] && [ -r "$d" ] && [ -x "$d" ] || return 1
-		fi
-	done
-	for f in "$ROOT"/runs/*; do
-		[ -f "$f" ] || continue
-		# read -d '' stops at EOF with a non-zero status, so a short read is told
-		# from a failed open by whether anything arrived.
-		tree=""
-		{ IFS= read -r -d '' tree || [ -n "$tree" ]; } 2>/dev/null <"$f" || continue
-		tree="${tree%$'\n'}"
-		[ -n "$tree" ] || continue
-		run=""
-		{ IFS= read -r -d '' run || [ -n "$run" ]; } 2>/dev/null <"$tree/.sluice/run.json" || continue
-		TREES[$n]="$tree"
-		KEYS+=("t$n" "r$n")
-		VALUES+=("$tree" "$run")
-		n=$((n + 1))
-	done
-	n=0
-	for f in "$ROOT"/sessions/*.json; do
-		[ -f "$f" ] || continue
-		entry=""
-		{ IFS= read -r -d '' entry || [ -n "$entry" ]; } 2>/dev/null <"$f" || continue
-		KEYS+=("s$n")
-		VALUES+=("$entry")
-		n=$((n + 1))
+	for root in "${ROOTS[@]+"${ROOTS[@]}"}"; do
+		for d in "$root" "$root/runs" "$root/sessions"; do
+			if [ -e "$d" ] || [ -L "$d" ]; then
+				[ -d "$d" ] && [ -r "$d" ] && [ -x "$d" ] || return 1
+			fi
+		done
+		for f in "$root"/runs/*; do
+			[ -f "$f" ] || continue
+			# read -d '' stops at EOF with a non-zero status, so a short read is told
+			# from a failed open by whether anything arrived.
+			tree=""
+			{ IFS= read -r -d '' tree || [ -n "$tree" ]; } 2>/dev/null <"$f" || continue
+			tree="${tree%$'\n'}"
+			[ -n "$tree" ] || continue
+			run=""
+			{ IFS= read -r -d '' run || [ -n "$run" ]; } 2>/dev/null <"$tree/.sluice/run.json" || continue
+			TREES[$n]="$tree"
+			KEYS+=("t$n" "r$n")
+			VALUES+=("$tree" "$run")
+			n=$((n + 1))
+		done
+		for f in "$root"/sessions/*.json; do
+			[ -f "$f" ] || continue
+			entry=""
+			{ IFS= read -r -d '' entry || [ -n "$entry" ]; } 2>/dev/null <"$f" || continue
+			KEYS+=("s$m")
+			VALUES+=("$entry")
+			m=$((m + 1))
+		done
 	done
 }
 
