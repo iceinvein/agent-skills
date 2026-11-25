@@ -1,5 +1,5 @@
 import { test, expect, beforeEach, afterEach } from "bun:test";
-import { antigravityAdapter, wireAntigravityStatusLine } from "../../src/cli/adapters/antigravity";
+import { antigravityAdapter, wireAntigravityHooks, wireAntigravityStatusLine } from "../../src/cli/adapters/antigravity";
 import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { SkillManifest, ToolInstallConfig } from "../../src/cli/types";
@@ -101,8 +101,8 @@ test("install rejects an antigravity block that sets append", async () => {
 
 // A manifest as installSkill hands it over: the antigravity block already
 // resolved, so a global install's bundleRoot is the `global` override's.
-const hookedManifest = (bundleRoot: string): SkillManifest => ({
-  name: "sluice",
+const hookedManifest = (bundleRoot: string, name = "sluice"): SkillManifest => ({
+  name,
   version: "1.0.0",
   description: "Skill directory",
   author: "iceinvein",
@@ -136,6 +136,8 @@ const hookedFiles = () =>
 
 const orcaGroup = {
   SessionStart: [{ type: "command", command: "orca-hook session-start", timeout: 5 }],
+  Stop: [{ type: "command", command: "orca-hook stop", timeout: 5 }],
+  PreToolUse: [{ type: "command", command: "orca-hook pre-tool-use", timeout: 5 }],
 };
 
 const readJson = (path: string) => JSON.parse(readFileSync(join(TMP, path), "utf-8"));
@@ -178,9 +180,39 @@ test("a global install claims an absent status line for the bundle's statusline 
 
 test("a project install writes its hooks into the project's .agents/hooks.json and no status line", async () => {
   await antigravityAdapter.install(TMP, projectManifest, hookedFiles(), "global");
-  expect(Object.keys(readJson(PROJECT_HOOKS))).toEqual(["sluice"]);
+  const bundle = join(TMP, ".agents/skills/sluice");
+  expect(readJson(PROJECT_HOOKS)).toEqual({
+    sluice: {
+      SessionStart: [
+        {
+          type: "command",
+          command: `bash '${bundle}/scripts/session-start.sh' --host antigravity --directive 'Use sluice'\\''s router'`,
+          timeout: 10,
+        },
+      ],
+      Stop: [{ type: "command", command: `bash '${bundle}/scripts/stop-guard.sh' --host antigravity`, timeout: 10 }],
+    },
+  });
   expect(existsSync(join(TMP, GLOBAL_HOOKS))).toBe(false);
   expect(existsSync(join(TMP, SETTINGS))).toBe(false);
+});
+
+test("remove of a project install takes the group out of .agents/hooks.json", async () => {
+  writeJson(PROJECT_HOOKS, { "orca-status": orcaGroup });
+  const installed = await antigravityAdapter.install(TMP, projectManifest, hookedFiles(), "global");
+  await antigravityAdapter.remove(TMP, projectManifest, installed);
+  expect(readJson(PROJECT_HOOKS)).toEqual({ "orca-status": orcaGroup });
+});
+
+test("the hook group is named for the skill, not for the directory its bundle sits in", async () => {
+  await antigravityAdapter.install(TMP, hookedManifest(".agents/skills/sluice-dev", "sluice"), hookedFiles(), "global");
+  expect(Object.keys(readJson(PROJECT_HOOKS))).toEqual(["sluice"]);
+});
+
+test("wiring with neither a sessionStart nor a stop script drops a stale group of that name", async () => {
+  writeJson(PROJECT_HOOKS, { "orca-status": orcaGroup, sluice: orcaGroup });
+  await wireAntigravityHooks(join(TMP, PROJECT_HOOKS), "sluice", join(TMP, ".agents/skills/sluice"), "Use sluice", {});
+  expect(readJson(PROJECT_HOOKS)).toEqual({ "orca-status": orcaGroup });
 });
 
 test("a session-mode install wires no hooks and no status line", async () => {

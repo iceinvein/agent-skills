@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { removeInstalledFiles, runScript, writeBundle } from "./bundle";
 import type { Adapter } from "./claude";
 
 type HookEntry = { type: "command"; command: string; timeout: number };
 type HooksFile = Record<string, Record<string, HookEntry[]>>;
-type Settings = Record<string, any>;
+type Settings = Record<string, unknown>;
 
 // Quotes a string for a POSIX shell single-quoted literal, as the claude
 // adapter does: the directive and the install path both come from outside the
@@ -15,11 +15,12 @@ function shq(s: string): string {
 }
 
 // agy reads hooks.json as named groups of events, so the skill owns a whole
-// group and never has to tell its entries apart from another tool's. The group
-// is named for the skill directory the bundle lives in, which is the name
-// remove has in hand when no manifest can be fetched.
+// group and never has to tell its entries apart from another tool's. Callers
+// name the group for the skill, which is the name remove has in hand when no
+// manifest can be fetched.
 export async function wireAntigravityHooks(
   hooksPath: string,
+  groupName: string,
   bundleDir: string,
   directive: string | undefined,
   hooks: { sessionStart?: string; stop?: string }
@@ -41,9 +42,10 @@ export async function wireAntigravityHooks(
     const command = `bash ${shq(join(bundleDir, hooks.stop))} --host antigravity`;
     group.Stop = [{ type: "command", command, timeout: 10 }];
   }
-  if (Object.keys(group).length === 0) return;
-
-  file[basename(bundleDir)] = group;
+  // A manifest that no longer lists either script must not leave the group an
+  // earlier install wrote still running them.
+  if (Object.keys(group).length === 0) delete file[groupName];
+  else file[groupName] = group;
   mkdirSync(dirname(hooksPath), { recursive: true });
   await Bun.write(hooksPath, JSON.stringify(file, null, 2) + "\n");
 }
@@ -75,7 +77,9 @@ export async function wireAntigravityStatusLine(settingsPath: string, command: s
 export async function unwireAntigravityStatusLine(settingsPath: string, bundleDir: string): Promise<void> {
   if (!existsSync(settingsPath)) return;
   const settings: Settings = await Bun.file(settingsPath).json();
-  const command = settings.statusLine?.command;
+  const statusLine = settings.statusLine;
+  const command =
+    typeof statusLine === "object" && statusLine !== null && "command" in statusLine ? statusLine.command : undefined;
   if (typeof command !== "string" || !command.includes(`${bundleDir}/`)) return;
 
   delete settings.statusLine;
@@ -137,6 +141,7 @@ export const antigravityAdapter: Adapter = {
       const bundleDir = join(cwd, config.bundleRoot);
       await wireAntigravityHooks(
         hooksPathFor(cwd, config.bundleRoot),
+        manifest.name,
         bundleDir,
         manifest.activation?.claudeHookDirective,
         hooks
@@ -167,7 +172,7 @@ export const antigravityAdapter: Adapter = {
 
     if (config.bundleRoot) {
       const bundleDir = join(cwd, config.bundleRoot);
-      await unwireAntigravityHooks(hooksPathFor(cwd, config.bundleRoot), basename(bundleDir));
+      await unwireAntigravityHooks(hooksPathFor(cwd, config.bundleRoot), manifest.name);
       if (isGlobalInstall(config.bundleRoot)) {
         await unwireAntigravityStatusLine(join(cwd, SETTINGS_PATH), bundleDir);
       }
