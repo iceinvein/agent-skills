@@ -143,7 +143,7 @@ test('references/critic.md asks for the verdict shape critic-apply accepts', asy
   expect(block).toMatch(/"keep".*"drop".*"merge"/)
   expect(block).toMatch(/"impact"[\s\S]*"likelihood"[\s\S]*"confidence"[\s\S]*"action"/)
   // The subagent writes the file itself; the old in-conversation fenced reply is gone.
-  expect(block).toMatch(/Write tool/)
+  expect(block).toMatch(/[Ww]rite the file/)
   expect(block).toContain('critic: <kept> kept, <dropped> dropped, <merged> merged')
   expect(block).not.toContain('review-critic')
 })
@@ -190,10 +190,10 @@ test('references/critic.md keeps confirmed defects actionable and names what is 
   expect(drop).toMatch(/what the test checks/)
 })
 
-test('references/peer-review.md holds the prompt and the Claude preamble', async () => {
+test('references/peer-review.md holds the prompt and the same-family preamble', async () => {
   const text = await readFile(ref('peer-review.md'), 'utf8')
   expect(text).toContain('```magpie-peer-review')
-  expect(text).toContain('```magpie-peer-review-claude-preamble')
+  expect(text).toContain('```magpie-peer-review-same-family-preamble')
   expect(text).toContain('review-peer-review')
   for (const ph of ['<<PRIMARY_PROVIDER>>', '<<PEER_PROVIDER>>', '<<KEPT_FINDINGS_COMPACT>>']) {
     expect(text).toContain(ph)
@@ -528,7 +528,7 @@ test('stage 6 runs the critic through critic-prompt and critic-apply subagents',
   const section = await skillSection('### 6. Critic')
   expect(section).toContain('magpie critic-prompt "$RUN_DIR"')
   expect(section).toContain('magpie critic-apply "$RUN_DIR"')
-  expect(section).toContain('general-purpose')
+  expect(section).toContain('dispatch a subagent')
   // critic-apply logs its own done entry; a second one from the agent double-counts.
   expect(section).not.toMatch(/\{stage: critic, status: done\}/)
   // The in-conversation rubric and its batching paragraph are gone.
@@ -570,4 +570,45 @@ test('stage 9 takes the selection from magpie view rather than folding state/eve
   expect(section).toContain('`selected`')
   expect(section).not.toMatch(/LAST event/i)
   expect(section).not.toContain('state/events')
+})
+
+const hostsSection = (text: string) => {
+  const start = text.indexOf('\n## Hosts\n')
+  expect(start).toBeGreaterThan(-1)
+  const next = text.indexOf('\n## ', start + 1)
+  return text.slice(start, next === -1 ? undefined : next)
+}
+
+test('SKILL.md maps subagent dispatch onto each host in a Hosts section', async () => {
+  const hosts = hostsSection(await readFile(SKILL, 'utf8'))
+  expect(hosts).toContain('Agent tool')
+  expect(hosts).toContain('invoke_subagent')
+  expect(hosts).toContain('Codex')
+})
+
+test('stage 7 runs the peer through magpie peer-run rather than codex exec', async () => {
+  const text = await readFile(SKILL, 'utf8')
+  expect(text).toContain('magpie peer-run')
+  expect(text).not.toContain('codex exec <')
+})
+
+test('references/peer-review.md opens its same-family preamble as a fresh independent reviewer', async () => {
+  const text = await readFile(ref('peer-review.md'), 'utf8')
+  const block =
+    text.match(/^(`{3,4})magpie-peer-review-same-family-preamble\n([\s\S]*?)\n\1[ \t]*$/m)?.[2] ?? ''
+  expect(block).toContain('fresh, independent second-opinion reviewer')
+})
+
+test('only the Hosts section names a host-specific subagent type', async () => {
+  const text = await readFile(SKILL, 'utf8')
+  expect(text.replace(hostsSection(text), '')).not.toContain('general-purpose')
+  const dir = new URL('../../references/', import.meta.url).pathname
+  for (const name of await readdir(dir)) {
+    expect(await readFile(ref(name), 'utf8')).not.toContain('general-purpose')
+  }
+})
+
+test('stage 7 fallback prepends the same-family preamble to the batch prompt file', async () => {
+  const section = await skillSection('### 7. Peer review')
+  expect(section).toMatch(/prepend the `magpie-peer-review-same-family-preamble`[^\n]*peer-prompt/)
 })
