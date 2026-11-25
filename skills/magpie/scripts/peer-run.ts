@@ -115,22 +115,32 @@ export async function runPeer(
   process.on('SIGINT', onSigint)
   process.on('SIGTERM', onSigterm)
   process.on('SIGHUP', onSighup)
-  const outcome = await Promise.race([proc.exited, timedOut])
-  clearTimeout(timer)
-  process.off('SIGINT', onSigint)
-  process.off('SIGTERM', onSigterm)
-  process.off('SIGHUP', onSighup)
-  if (outcome === 'timeout') {
-    // A grandchild can hold the pipes open until it is reaped, so the pending
-    // reads are abandoned rather than awaited.
-    killProviderGroup(proc.pid)
-    await proc.exited
-    return { ok: false, error: `timed out after ${config.timeoutSec}s` }
+  try {
+    const outcome = await Promise.race([proc.exited, timedOut])
+    // A background child the provider left behind would hold the pipes open and
+    // outlive peer-run, so the group goes as soon as the provider is done.
+    if (outcome !== 'timeout') killProviderGroup(pid)
+    // A child that left the group escapes that kill and can still hold the pipes,
+    // so the time limit bounds the drain too.
+    const output = outcome === 'timeout' ? 'timeout' : await Promise.race([Promise.all([stdoutText, stderrText]), timedOut])
+    if (output === 'timeout') {
+      // A grandchild can hold the pipes open until it is reaped, so the pending
+      // reads are abandoned rather than awaited.
+      killProviderGroup(pid)
+      await proc.exited
+      return { ok: false, error: `timed out after ${config.timeoutSec}s` }
+    }
+    const [stdout, stderr] = output
+    if (outcome !== 0) {
+      const firstLine = stderr.split('\n').find((line) => line.trim() !== '')
+      return { ok: false, error: firstLine ?? `${config.bin} exited with code ${outcome}` }
+    }
+    await writeFile(outPath, stdout)
+    return { ok: true, outPath }
+  } finally {
+    clearTimeout(timer)
+    process.off('SIGINT', onSigint)
+    process.off('SIGTERM', onSigterm)
+    process.off('SIGHUP', onSighup)
   }
-  if (outcome !== 0) {
-    const firstLine = (await stderrText).split('\n').find((line) => line.trim() !== '')
-    return { ok: false, error: firstLine ?? `${config.bin} exited with code ${outcome}` }
-  }
-  await writeFile(outPath, await stdoutText)
-  return { ok: true, outPath }
 }
