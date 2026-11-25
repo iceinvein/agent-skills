@@ -19,6 +19,16 @@ Task status, bases and commits live in `.sluice/run.json`. Read it with `status.
 
 **Workspace: run worktree plus one per concurrent implementer; agents commit.** After T1 the graph runs up to four wide. Every worktree branches from local master, not origin, because the prerequisite is unpushed. Each fresh worktree needs its own `bun install`.
 
+## Task 1 outcomes and plan amendments
+
+Task 1 did not block: an Antigravity subagent's Stop carries its own `conversationId`, so D6 stands as designed. The facts file corrected four things the spec assumed, and the plan's task text was amended to match before any of those tasks was dispatched:
+- **D2:** the agy Stop field is `continuationActive`, not `continuation_active`; `cwd` arrives directly, so no `workspacePaths` mapping is needed. A Stop with `fullyIdle: false` is let through (T4).
+- **D4:** agy's `transcriptPath` is `transcript_full.jsonl`. The exact tool and record names for the translation (T3) come from the facts file.
+- **D10:** Codex does not load an untrusted project's `.codex/hooks.json` headless, even with `--dangerously-bypass-hook-trust`, so the eval runner passes the hooks inline with `-c hooks.<Event>=...` (T12). Real global installs are unaffected: `~/.codex/hooks.json` is loaded.
+- **D8:** a Codex effort override needs `fork_turns: "none"` (T10).
+
+Still unverified: agy's statusLine stdin. Headless mode never runs the status line, so it is left to the hunt, in an interactive agy session.
+
 ## Findings deferred to another task
 
 None yet.
