@@ -1,0 +1,73 @@
+#!/usr/bin/env bun
+// Stands in for agy -p in the runner's tests: it runs the project's
+// .agents/hooks.json hooks with agy's payloads and from agy's working directory
+// for them, writes the fixture transcript where agy keeps transcripts, makes
+// the change the transcript records, and prints agy 1.5.16's stream-json events.
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+	console.log("agy 0.0.0-stub");
+	process.exit(0);
+}
+const p = args.indexOf("-p");
+if (p === -1 || args[args.indexOf("--output-format") + 1] !== "stream-json") {
+	console.error(`stub agy: unexpected arguments ${args.join(" ")}`);
+	process.exit(2);
+}
+const prompt = args[p + 1];
+
+const conversation = "7c1e0000-0000-4000-8000-00000000e7a1";
+const cwd = process.cwd();
+const home = process.env.HOME ?? "";
+const logs = join(home, ".gemini", "antigravity-cli", "brain", conversation, ".system_generated", "logs");
+const transcriptPath = join(logs, "transcript_full.jsonl");
+const hooksPath = join(cwd, ".agents", "hooks.json");
+const groups: Record<string, Record<string, { command: string }[]>> = existsSync(hooksPath)
+	? JSON.parse(readFileSync(hooksPath, "utf8"))
+	: {};
+
+function fire(event: string, payload: object) {
+	for (const group of Object.values(groups)) {
+		for (const hook of group[event] ?? []) {
+			Bun.spawnSync({
+				cmd: ["bash", "-c", hook.command],
+				cwd: join(cwd, ".agents"),
+				stdin: Buffer.from(JSON.stringify(payload)),
+			});
+		}
+	}
+}
+
+const common = {
+	artifactDirectoryPath: join(home, ".gemini", "antigravity-cli", "brain", conversation),
+	conversationId: conversation,
+	cwd,
+	lastUserInput: prompt,
+	modelName: "gemini-test",
+	transcriptPath,
+	workspacePaths: [cwd],
+};
+fire("SessionStart", { ...common, hookEventName: "SessionStart" });
+
+mkdirSync(logs, { recursive: true });
+const transcript = readFileSync(join(import.meta.dir, "..", "agy-transcript.jsonl"), "utf8").replaceAll("/work/demo", cwd);
+writeFileSync(transcriptPath, transcript);
+writeFileSync(join(cwd, "notes.md"), "lane: fast\n");
+console.log(JSON.stringify({ event: "step_update", step_update: { conversation_id: conversation, step_index: 1, usage: { output_tokens: 20 } } }));
+
+fire("Stop", { ...common, hookEventName: "Stop", continuationActive: false, fullyIdle: true, terminationReason: "", executionNum: 1, error: "" });
+console.log(
+	JSON.stringify({
+		event: "result",
+		result: {
+			conversation_id: conversation,
+			status: "SUCCESS",
+			response: "Wrote notes.md: the change takes the fast lane.",
+			duration_seconds: 1.5,
+			num_turns: 1,
+			usage: { output_tokens: 60 },
+		},
+	})
+);

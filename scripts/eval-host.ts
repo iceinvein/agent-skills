@@ -421,7 +421,10 @@ async function runAntigravity(workdir: string, prompt: string, model?: string, e
 	];
 	const { stdout, stderr, code } = await spawnHost(cmd, workdir, undefined);
 	if (code !== 0) throw new Error(`agy exited ${code}: ${tail(stderr)}`);
-	const result = jsonLines(stdout).find((e) => e.type === "result");
+	// stream-json names each event's kind in "event" and nests its body under that kind.
+	const result = jsonLines(stdout).find((e) => e.event === "result")?.result as
+		| { conversation_id?: unknown }
+		| undefined;
 	if (typeof result?.conversation_id !== "string") throw new Error("agy printed no result event with a conversation_id");
 	return { id: result.conversation_id };
 }
