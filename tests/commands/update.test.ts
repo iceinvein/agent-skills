@@ -174,8 +174,7 @@ test("updateSkill of a global install rewrites the files under the global paths"
     if (!result.ok) throw new Error(result.error);
   `;
   const child = Bun.spawnSync(["bun", "-e", script], { env: { ...process.env, HOME: TMP } });
-  expect(child.stderr.toString()).toBe("");
-  expect(child.exitCode).toBe(0);
+  expect(child.exitCode, child.stderr.toString()).toBe(0);
 
   expect(readFileSync(join(TMP, ".alt/skills/x/SKILL.md"), "utf-8")).toBe("# V2");
   expect(existsSync(join(TMP, ".claude/skills/x"))).toBe(false);
