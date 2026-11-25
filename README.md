@@ -157,7 +157,7 @@ bunx @iceinvein/agent-skills info <skill>
 
 | Flag | |
 |------|---|
-| `--tool <tool>` | Target a specific tool: `claude`, `cursor`, `codex`, `gemini` |
+| `--tool <tool>` | Target a specific tool: `claude`, `cursor`, `codex`, `gemini`, `antigravity` |
 | `--activation <mode>` | For skills that support it: `session` (manual `/skill`) or `global` (auto via `SessionStart` hook). Claude Code only. |
 | `-g, --global` | Install to home directory (available in all projects) |
 
