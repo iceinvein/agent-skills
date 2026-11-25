@@ -1680,3 +1680,297 @@ describe("stop-guard.sh records the handback on the board", () => {
 		expect(state(root, "d9")).toBe("working");
 	});
 });
+
+// Codex sends Claude's field names and answers in Claude's terms; Antigravity
+// sends camelCase, keeps the agent going with "continue", and fires Stop for
+// subagents and for pauses on outstanding work, none of which is a handback.
+describe("stop-guard.sh on codex and antigravity", () => {
+	function gitRepo(): string {
+		const dir = mkdtempSync(join(tmpdir(), "sluice-host-"));
+		const git = (...args: string[]) => Bun.spawnSync({ cmd: ["git", "-C", dir, ...args], timeout: 10000 });
+		git("init", "-q");
+		git("config", "user.email", "t@example.com");
+		git("config", "user.name", "t");
+		writeFileSync(join(dir, "README.md"), "hi\n");
+		git("add", "-A");
+		git("commit", "-qm", "init");
+		return dir;
+	}
+
+	/** A fresh HOME and CODEX_HOME, so every host's state root is disposable. */
+	function hostEnv(): Record<string, string> {
+		const { CLAUDE_CONFIG_DIR: _c, CLAUDE_CODE_SESSION_ID: _s, CODEX_HOME: _h, ...rest } = process.env;
+		return {
+			...(rest as Record<string, string>),
+			HOME: mkdtempSync(join(tmpdir(), "sluice-home-")),
+			CODEX_HOME: mkdtempSync(join(tmpdir(), "sluice-codex-")),
+			SLUICE_BOARD_DIR: mkdtempSync(join(tmpdir(), "sluice-board-")),
+		};
+	}
+
+	function run(script: string, host: string, input: Record<string, unknown>, env: Record<string, string>, cwd = tmpdir()) {
+		const proc = Bun.spawnSync({
+			cmd: ["bash", join(SCRIPTS, script), "--host", host],
+			stdin: new TextEncoder().encode(JSON.stringify(input)),
+			cwd,
+			env,
+			timeout: 5000,
+		});
+		return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() };
+	}
+
+	/** An Antigravity transcript whose one planner step runs `command`. A
+	 * controller's opens with the user's own input; a subagent's with the
+	 * system message carrying its prompt. */
+	function agyTranscript(command: string, opener: "user" | "subagent" | "none" = "user"): string {
+		const path = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "transcript_full.jsonl");
+		const first =
+			opener === "user"
+				? { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", created_at: "2026-11-25T10:00:00Z", content: "Add a widget." }
+				: { step_index: 0, source: "SYSTEM", type: "SYSTEM_MESSAGE", created_at: "2026-11-25T10:00:00Z", content: "Read the widget module." };
+		const step = {
+			step_index: 1,
+			type: "PLANNER_RESPONSE",
+			created_at: "2026-11-25T10:00:00Z",
+			model: "gemini-test",
+			output_tokens: 10,
+			tool_calls: [{ name: "run_command", args: JSON.stringify({ CommandLine: command }) }],
+		};
+		writeFileSync(path, `${opener === "none" ? "" : `${JSON.stringify(first)}\n`}${JSON.stringify(step)}\n`);
+		return path;
+	}
+
+	/** A deep run past pre-flight that names `owner` as its session. */
+	function deepRunOf(owner: string): string {
+		const dir = repo();
+		status(dir, "init", "--topic", "widget", "--channel", "deep", "--session", owner);
+		for (let i = 1; i <= 3; i++) status(dir, "task", String(i), "--name", `T${i}`, "--tier", "1");
+		status(dir, "task", "1", "--status", "done");
+		status(dir, "preflight", "--review", "x", "--effort", "y", "--workspace", "z");
+		return dir;
+	}
+
+	/** An Antigravity conversation stamped at start whose tree then gained a file. */
+	function movedAgy(conv: string, env: Record<string, string>): string {
+		const dir = gitRepo();
+		run("session-start.sh", "antigravity", { conversationId: conv, cwd: dir }, env);
+		writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+		return dir;
+	}
+
+	test("antigravity's conversationId, cwd and transcriptPath are read for the entry check", () => {
+		const env = hostEnv();
+		const dir = movedAgy("conv-1", env);
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{ conversationId: "conv-1", cwd: dir, transcriptPath: agyTranscript("ls"), continuationActive: false, fullyIdle: true },
+			env,
+		);
+		expect(r.code).toBe(0);
+		expect(JSON.parse(r.out).reason as string).toMatch(/no channel was ever announced/);
+	});
+
+	test("an antigravity refusal asks the agent to continue", () => {
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{ conversationId: "conv-2", cwd: deepRunOf("conv-2"), continuationActive: false, fullyIdle: true },
+			hostEnv(),
+		);
+		expect(decision(r.out)).toBe("continue");
+	});
+
+	test("an antigravity stop after a continuation this turn is let through", () => {
+		const dir = deepRunOf("conv-3");
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{ conversationId: "conv-3", cwd: dir, continuationActive: true, fullyIdle: true },
+			hostEnv(),
+			dir,
+		);
+		expect(r.out).toBe("");
+	});
+
+	test("an antigravity stop that is not fully idle is let through", () => {
+		const dir = deepRunOf("conv-4");
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{ conversationId: "conv-4", cwd: dir, continuationActive: false, fullyIdle: false },
+			hostEnv(),
+			dir,
+		);
+		expect(r.out).toBe("");
+	});
+
+	test("an antigravity stop from another conversation is let through in a deep run", () => {
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{ conversationId: "subagent-5", cwd: deepRunOf("conv-5"), continuationActive: false, fullyIdle: true },
+			hostEnv(),
+		);
+		expect(r.out).toBe("");
+	});
+
+	// Every agy subagent fires its own SessionStart, so it is stamped like the
+	// controller; what tells it apart is a transcript with no input from the user.
+	test("an antigravity subagent's stop is let through though its conversation is stamped and the tree moved", () => {
+		const env = hostEnv();
+		const dir = movedAgy("subagent-6", env);
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{
+				conversationId: "subagent-6",
+				cwd: dir,
+				transcriptPath: agyTranscript("ls", "subagent"),
+				continuationActive: false,
+				fullyIdle: true,
+			},
+			env,
+		);
+		expect(r.out).toBe("");
+	});
+
+	test("an antigravity controller with the user's input in its transcript is still nudged", () => {
+		const env = hostEnv();
+		const dir = movedAgy("conv-6", env);
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{ conversationId: "conv-6", cwd: dir, transcriptPath: agyTranscript("ls", "user"), continuationActive: false, fullyIdle: true },
+			env,
+		);
+		expect(decision(r.out)).toBe("continue");
+	});
+
+	test("in a fast session the stamped antigravity conversation's own stop is still checked", () => {
+		const env = hostEnv();
+		const dir = movedAgy("conv-7", env);
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{
+				conversationId: "conv-7",
+				cwd: dir,
+				transcriptPath: agyTranscript("bash status.sh route fast"),
+				continuationActive: false,
+				fullyIdle: true,
+			},
+			env,
+		);
+		expect(decision(r.out)).toBe("continue");
+		expect(JSON.parse(r.out).reason as string).toMatch(/no passing check is recorded/);
+	});
+
+	// A missing user input is a subagent only when the transcript opens the way
+	// a subagent's does; one that has lost its opener could be a controller's.
+	test("an antigravity conversation with no user input and no subagent opener is still nudged", () => {
+		const env = hostEnv();
+		const dir = movedAgy("conv-13", env);
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{ conversationId: "conv-13", cwd: dir, transcriptPath: agyTranscript("ls", "none"), continuationActive: false, fullyIdle: true },
+			env,
+		);
+		expect(decision(r.out)).toBe("continue");
+	});
+
+	test("a codex refusal is a block", () => {
+		const r = run("stop-guard.sh", "codex", { session_id: "thread-8", cwd: deepRunOf("thread-8"), stop_hook_active: false }, hostEnv());
+		expect(decision(r.out)).toBe("block");
+	});
+
+	test("the entry check reads a route call from a codex rollout", () => {
+		const env = hostEnv();
+		const dir = gitRepo();
+		run("session-start.sh", "codex", { session_id: "thread-9", cwd: dir, source: "startup" }, env);
+		writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+		Bun.spawnSync({ cmd: ["bash", STATUS, "verify", "--dir", dir, "--", "true"], timeout: 5000 });
+		const rollout = join(import.meta.dir, "fixtures", "sluice-transcript", "codex-rollout.jsonl");
+
+		const r = run("stop-guard.sh", "codex", { session_id: "thread-9", cwd: dir, transcript_path: rollout, stop_hook_active: false }, env);
+		expect(r.out).toBe("");
+	});
+
+	test("a codex rollout with a half-written last line is still read for its route call", () => {
+		const env = hostEnv();
+		const dir = gitRepo();
+		run("session-start.sh", "codex", { session_id: "thread-10", cwd: dir, source: "startup" }, env);
+		writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+		Bun.spawnSync({ cmd: ["bash", STATUS, "verify", "--dir", dir, "--", "true"], timeout: 5000 });
+		const fixture = readFileSync(join(import.meta.dir, "fixtures", "sluice-transcript", "codex-rollout.jsonl"), "utf8");
+		const rollout = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "rollout.jsonl");
+		writeFileSync(rollout, `${fixture}{"timestamp":"2026-11-25T10:00:09.000Z","type":"event_msg","payl`);
+
+		const r = run("stop-guard.sh", "codex", { session_id: "thread-10", cwd: dir, transcript_path: rollout, stop_hook_active: false }, env);
+		expect(r.out).toBe("");
+	});
+
+	// A transcript that will not translate is a question unanswered, and an
+	// unanswered question is not a refusal.
+	test("a codex rollout that will not translate is not read as a session that never routed", () => {
+		const env = hostEnv();
+		const dir = gitRepo();
+		run("session-start.sh", "codex", { session_id: "thread-14", cwd: dir, source: "startup" }, env);
+		writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+		const rollout = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "rollout.jsonl");
+		const message = {
+			timestamp: "2026-11-25T10:00:03.000Z",
+			type: "event_msg",
+			payload: { type: "item_completed", item: { type: "AgentMessage", id: "msg-1", content: [{ type: "Text", text: "Done." }] } },
+		};
+		// No token_usage_record, so transcript.sh cannot price it and refuses it.
+		writeFileSync(rollout, `${JSON.stringify(message)}\n`);
+
+		const r = run("stop-guard.sh", "codex", { session_id: "thread-14", cwd: dir, transcript_path: rollout, stop_hook_active: false }, env);
+		expect(r.out).toBe("");
+	});
+
+	test("a codex handback is marked on the board under CODEX_HOME", () => {
+		const env = hostEnv();
+		delete env.SLUICE_BOARD_DIR;
+		const root = join(env.CODEX_HOME, "sluice", "board");
+		const dir = repo();
+		const seeded = Bun.spawnSync({
+			cmd: ["bash", join(SCRIPTS, "board-index.sh"), "session", "thread-11", "fast", dir],
+			env: { ...env, SLUICE_BOARD_DIR: root },
+			timeout: 5000,
+		});
+		expect(seeded.exitCode).toBe(0);
+
+		const r = run("stop-guard.sh", "codex", { session_id: "thread-11", cwd: dir, stop_hook_active: false }, env);
+		expect(r.out).toBe("");
+		expect(JSON.parse(readFileSync(join(root, "sessions", "thread-11.json"), "utf8")).state).toBe("handed back");
+	});
+
+	// Every non-Claude install passes --host and no Claude install ever has, so
+	// a hook without it is Claude's, whatever session variable leaks into it.
+	test("with no --host the guard answers as Claude even under an antigravity variable", () => {
+		const env = { ...hostEnv(), ANTIGRAVITY_CONVERSATION_ID: "conv-12" };
+		const proc = Bun.spawnSync({
+			cmd: ["bash", GUARD],
+			stdin: new TextEncoder().encode(JSON.stringify({ cwd: deepRunOf("s12"), session_id: "s12", stop_hook_active: false })),
+			cwd: tmpdir(),
+			env,
+			timeout: 5000,
+		});
+		expect(decision(proc.stdout.toString())).toBe("block");
+	});
+
+	test("--host with no value is a usage error, not a hang", () => {
+		const proc = Bun.spawnSync({
+			cmd: ["bash", GUARD, "--host"],
+			stdin: new TextEncoder().encode("{}"),
+			cwd: tmpdir(),
+			env: hostEnv(),
+			timeout: 5000,
+		});
+		expect(proc.exitCode).toBe(0);
+		expect(proc.stderr.toString()).toMatch(/--host needs a value/);
+	});
+});

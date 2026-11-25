@@ -31,9 +31,21 @@ Still unverified: agy's statusLine stdin. Headless mode never runs the status li
 
 Ground Rules amended mid-run (T10 and T11 stopped on it, correctly): changing sluice's shipped files requires `bun run eval:plugins` and committing the refreshed case-local copies, and a bump also commits `.claude-plugin/marketplace.json`, matching the repo's last sluice bump (`e81ecd3`). The plan's Touches never listed these. Fresh worktrees also need `bun install` in `skills/magpie`.
 
+T2 leaves `set -uo pipefail` out of `host.sh` on purpose: a sourced file setting it would change the options of every script that sources it (`board.sh` runs with `set -u` alone). Every read in it is `${VAR:-}`-guarded. Accepted.
+
+T3 unwraps Codex's `[shell, "-lc", script]` argv to the script itself, so `run-stats.sh`'s route pattern matches (a plain space join would not). `run-stats.sh` rejects a non-regular file as `--transcript`, so T4 and T5 write the translation to a temp file rather than piping it. Both were passed into T4's and T5's briefs.
+
+The Codex and Antigravity Stop commands are guarded with `if [ -f <script> ]; then ...; fi`, as `claude.ts:202` guards Claude's, departing from T7's contract text (an unguarded `bash <script>`): a moved bundle would otherwise exit 127 on every Stop. T12's inline Codex commands must match. T8's `wireAntigravityHooks` gained a `groupName` parameter (named from `manifest.name`) at review.
+
+Finding against T3, surfaced by T5: the antigravity translation gave `tool_use` items no `id`, and `run-stats.sh` keys agent labels by id, so every antigravity ledger failed to parse. Fixed in T5 (Touches widened to `transcript.sh` and its test). Also in T5: `host.sh` reads `${HOME:-}` instead of a bare `$HOME`, which T4 and T5 had each worked around for the no-HOME case.
+
+D6 refinement, decided from a live transcript check rather than taken back to the user: an antigravity subagent's transcript has no `USER_INPUT` step with `source: "USER_EXPLICIT"` (it opens with a `SYSTEM_MESSAGE` carrying its prompt), and the controller's has one by its first Stop. The guard lets a Stop through when its transcript has none. This keeps D6's rule (refuse only the controller's own conversation) for fast and main, where every subagent gets its own stamp. Hooks with no `--host` now default to claude rather than detecting from session variables (T4 review, Minor 6).
+
+T9 edited `src/cli/update-check.ts` outside its Touches (it read the removed `entry.version`), and changed more lockfile-shape assertions than the plan named, all pinning the flat shape D11 replaces. Pre-existing bug T9 surfaced and left alone (outside this plan): remove without a manifest deletes the whole `AGENTS.md` for a codex append-style install, because the file is recorded as a skill file. Raise it with the user at the handback. Update: T9's review round 2 found T9's refactor made `update` reach the same path, so T9 now protects `AGENTS.md` (added to `SHARED_CONFIG_FILES`, only the skill's marked section is cut), which also fixes the pre-existing offline-remove case.
+
 ## Findings deferred to another task
 
-None yet.
+- Minor (T10): `skills/sluice/references/deep-channel.md`, the isolate-the-workspace bullet carries one line past the file's wrap width ("path: run every command there, since nothing moves the session for you. Isolating..."). Re-wrap in any later prose touch.
 
 ## Notes
 
