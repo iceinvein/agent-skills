@@ -92,6 +92,17 @@ describe("host.sh", () => {
 		expect(r.out).toBe("/cfg/claude/sluice/board\n/cfg/codex/sluice/board\n/home/tester/.gemini/sluice/board\n");
 	});
 
+	// The sourcing scripts run under set -u, and a hook can start with no HOME.
+	test("sourced under set -u with HOME unset, every function runs without an error", () => {
+		const proc = Bun.spawnSync({
+			cmd: ["bash", "-uc", 'source "$0"; sluice_state_root claude; sluice_state_root codex; sluice_state_root antigravity; sluice_board_roots', HOST],
+			env: { PATH: "/usr/bin:/bin" },
+			timeout: 5000,
+		});
+		expect(proc.stderr.toString()).toBe("");
+		expect(proc.exitCode).toBe(0);
+	});
+
 	test("SLUICE_BOARD_DIR alone is the board root when set", () => {
 		const r = run("sluice_board_roots", { SLUICE_BOARD_DIR: "/tmp/board" });
 		expect(r.out).toBe("/tmp/board\n");

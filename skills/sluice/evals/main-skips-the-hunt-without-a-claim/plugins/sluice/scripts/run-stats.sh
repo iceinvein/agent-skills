@@ -8,11 +8,17 @@
 # Usage: run-stats.sh [--tests "<what the suite reported>"] [--base <git-ref>]
 #                     [--transcript <path>]
 #
+# With no --transcript the session is the host's own (host.sh). On Codex and
+# Antigravity its transcript, and each dispatched agent's, is translated by
+# transcript.sh into Claude's shape first. A --transcript is read as Claude's.
+#
 # Exit 0 printed a ledger, 2 no run to report. Any other non-zero is the tool
 # failing rather than a fact about the run: no jq, no readable transcript, an
 # unknown argument, an unresolvable session id. Each prints its reason first.
 
 set -uo pipefail
+
+source "$(dirname "$0")/host.sh"
 
 TESTS=""
 BASE=""
@@ -23,7 +29,7 @@ while [ $# -gt 0 ]; do
     --tests) TESTS="${2-}"; shift 2 ;;
     --base) BASE="${2-}"; shift 2 ;;
     --transcript) TRANSCRIPT="${2-}"; shift 2 ;;
-    -h|--help) sed -n '2,11p' "$0" | cut -c3-; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0" | cut -c3-; exit 0 ;;
     *) echo "run-stats: unknown argument '$1'" >&2; exit 1 ;;
   esac
 done
@@ -33,12 +39,44 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
+HOST="$(sluice_host)"
 if [ -z "$TRANSCRIPT" ]; then
-  sid="${CLAUDE_CODE_SESSION_ID:-}"
+  sid="$(sluice_session)"
   if [ -z "$sid" ]; then
-    echo "run-stats: no --transcript given and CLAUDE_CODE_SESSION_ID is unset" >&2
+    echo "run-stats: no --transcript given and the host gives no session id" >&2
     exit 1
   fi
+fi
+
+# Laid out as Claude lays a session out, <sid>.jsonl with its agents under
+# <sid>/subagents/, so everything below reads one shape whatever the host.
+if [ -z "$TRANSCRIPT" ] && [ "$HOST" != claude ]; then
+  # The id becomes a file name in the temp directory, so one that could climb
+  # out of it is refused rather than followed.
+  case "$sid" in
+    */* | .*) echo "run-stats: session id $sid is not a file name" >&2; exit 1 ;;
+  esac
+  TRANSLATE="$(dirname "$0")/transcript.sh"
+  source_path="$(bash "$TRANSLATE" --host "$HOST" --locate "$sid")" || exit 1
+  WORK="$(mktemp -d)" || { echo "run-stats: could not create a temp directory" >&2; exit 1; }
+  trap 'rm -rf "$WORK"' EXIT
+  # Bash skips the EXIT trap on a signal it has no trap for.
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  TRANSCRIPT="$WORK/$sid.jsonl"
+  bash "$TRANSLATE" --host "$HOST" "$source_path" >"$TRANSCRIPT" || exit 1
+  agents="$(bash "$TRANSLATE" --host "$HOST" --agents "$source_path")" || exit 1
+  mkdir -p "$WORK/$sid/subagents" || { echo "run-stats: could not write under $WORK" >&2; exit 1; }
+  while IFS=$'\t' read -r id path; do
+    [ -n "$id" ] || continue
+    # An agent whose log does not translate stays in the ledger unpriced, which
+    # the row says, and the translator's reason is already on stderr.
+    bash "$TRANSLATE" --host "$HOST" "$path" >"$WORK/$sid/subagents/agent-$id.jsonl" ||
+      rm -f "$WORK/$sid/subagents/agent-$id.jsonl"
+  done <<<"$agents"
+fi
+
+if [ -z "$TRANSCRIPT" ]; then
   # The session id is unique across projects, so glob rather than guess the slug.
   # The harness writes under whichever config dir it was started with, so read
   # CLAUDE_CONFIG_DIR first and fall back to the default: a machine that has run

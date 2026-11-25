@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -69,6 +69,31 @@ describe("transcript.sh", () => {
 			expect(bash.map((b) => b.input?.command)).toEqual([
 				"bash /work/demo/.agents/skills/sluice/scripts/status.sh route fast",
 			]);
+		});
+
+		// The host may still be writing its last line when a hook reads the file.
+		test("a truncated last line is skipped and the rest translates as without it", () => {
+			const whole = readFileSync(CODEX, "utf8");
+			const f = fileOf([whole.trimEnd(), '{"timestamp":"2026-11-25T10:00:11.000Z","type":"event_m']);
+			expect(translate("codex", f)).toEqual(translate("codex", CODEX));
+		});
+
+		test("an invalid line before the last exits 1 as a format not recognised", () => {
+			const lines = readFileSync(CODEX, "utf8").trimEnd().split("\n");
+			const f = fileOf([...lines.slice(0, 5), '{"timestamp":"2026-11-25T10:00:04.500Z","type":"event_m', ...lines.slice(5)]);
+			const r = run(["--host", "codex", f]);
+			expect(r.code).toBe(1);
+			expect(r.out).toBe("");
+			expect(r.err).toContain("transcript format not recognised for codex");
+		});
+
+		test("--agents fails on an invalid line before the last", () => {
+			const lines = readFileSync(CODEX, "utf8").trimEnd().split("\n");
+			const f = fileOf([...lines.slice(0, 5), "not json", ...lines.slice(5)]);
+			const r = run(["--host", "codex", "--agents", f]);
+			expect(r.code).toBe(1);
+			expect(r.out).toBe("");
+			expect(r.err).toContain("transcript format not recognised for codex");
 		});
 
 		test("a command not wrapped in a shell is its argv joined with spaces", () => {
@@ -155,6 +180,15 @@ describe("transcript.sh", () => {
 				if (l.message.id) byMessage[l.message.id] = l.message.usage?.output_tokens;
 			}
 			expect(byMessage).toEqual({ "step-2": 40, "step-3": 120, "step-4": 60, "step-6": 12 });
+		});
+
+		test("each tool call is identified by its step and its place within that step", () => {
+			const ids = translate("antigravity", AGY).flatMap((l) =>
+				Array.isArray(l.message.content)
+					? (l.message.content as { type: string; id?: string }[]).filter((c) => c.type === "tool_use").map((c) => c.id)
+					: [],
+			);
+			expect(ids).toEqual(["step-2-0", "step-3-0", "step-3-1", "step-4-0"]);
 		});
 
 		test("a GENERIC step produces nothing", () => {
