@@ -25,6 +25,9 @@ Subcommands:
   dedupe <run-dir>           Merge specialist findings into deduped set
   critic-prompt <run-dir> [--batch-size N]
                              Write one critic prompt per batch, print prompt and output paths
+  peer-run <run-dir> [--batch K]
+                             Run the peer reviewer ($MAGPIE_PEER: codex, claude or agy) on
+                             peer-prompt[-K].md, write its stdout to peer[-K].out
   critic-apply <run-dir> [--design-cap N]
                              Apply critic verdicts, write findings.kept.json (no cap on
                              code-smells + architecture keeps unless --design-cap is given)
@@ -251,6 +254,31 @@ const HANDLERS: Record<string, Handler> = {
     }
     const { runDedupe } = await import('../scripts/dedupe-cmd.ts')
     return runDedupe(runDir, threshold !== undefined ? { threshold } : {})
+  },
+  'peer-run': async (args) => {
+    const runDir = args[0]
+    if (!runDir || runDir.startsWith('-')) {
+      process.stderr.write('peer-run: missing <run-dir> [--batch <k>]\n')
+      return 2
+    }
+    const flag = args.indexOf('--batch')
+    const raw = flag !== -1 ? args[flag + 1] : undefined
+    let batch: number | null = null
+    if (flag !== -1) {
+      const n = Number(raw)
+      if (!Number.isInteger(n) || n <= 0) {
+        process.stderr.write(`peer-run: invalid --batch ${raw} (want a positive integer)\n`)
+        return 2
+      }
+      batch = n
+    }
+    const { runPeer } = await import('../scripts/peer-run.ts')
+    const result = await runPeer(runDir, batch, process.env)
+    if (!result.ok) {
+      process.stderr.write(`peer-run: ${result.error}\n`)
+      return 1
+    }
+    return 0
   },
   'critic-prompt': async (args) => {
     const runDir = args[0]
