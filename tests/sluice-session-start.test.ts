@@ -497,6 +497,29 @@ describe("session-start.sh on codex and antigravity", () => {
 		expect(readFileSync(stamp, "utf8")).toBe(first);
 	});
 
+	test("antigravity's first workspace path is the tree when it sends no cwd", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const dir = gitRepo();
+		hostHook(["--host", "antigravity"], { conversationId: "conv-e", workspacePaths: [dir] }, { HOME: home });
+
+		const stamp = join(home, ".gemini", "sluice", "stamps", "conv-e");
+		expect(readFileSync(stamp, "utf8").split("\n")[0]).toBe(toplevel(dir));
+	});
+
+	test("with no --host the hook answers as Claude even under an antigravity variable", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const dir = repo();
+		status(dir, "init", "--topic", "widget", "--channel", "deep");
+		const r = hostHook([], { cwd: dir, session_id: "s-f", source: "startup" }, { HOME: home, ANTIGRAVITY_CONVERSATION_ID: "conv-f" });
+		expect(r.out.startsWith("A sluice run is live.")).toBe(true);
+	});
+
+	test("--directive with no value is a usage error, not a hang", () => {
+		const r = hostHook(["--directive"], {}, { HOME: mkdtempSync(join(tmpdir(), "sluice-home-")) });
+		expect(r.code).toBe(0);
+		expect(r.err).toMatch(/--directive needs a value/);
+	});
+
 	test("codex stamps land under CODEX_HOME", () => {
 		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
 		const codexHome = mkdtempSync(join(tmpdir(), "sluice-codex-"));

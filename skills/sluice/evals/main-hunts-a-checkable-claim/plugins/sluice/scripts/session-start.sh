@@ -14,9 +14,8 @@
 # Usage: session-start.sh [--host <claude|codex|antigravity>] [--directive <text>]
 #
 # The installer passes --host, because it knows which host's config it wrote
-# the hook into; without it the host is the one host.sh detects, and a hook
-# with no session variable to detect is a Claude install written before hosts
-# were named. --directive is said ahead of the run, for a host that cannot run
+# the hook into. Every non-Claude install passes it and no Claude install ever
+# has, so without it the host is Claude, whatever session variable leaks in. --directive is said ahead of the run, for a host that cannot run
 # an `echo` of its own beside the hook.
 
 set -uo pipefail
@@ -29,16 +28,24 @@ host=""
 directive=""
 while [ $# -gt 0 ]; do
 	case "$1" in
-		--host) host="${2-}"; shift 2 ;;
-		--directive) directive="${2-}"; shift 2 ;;
+		--host | --directive)
+			if [ $# -lt 2 ]; then
+				echo "session-start.sh: $1 needs a value" >&2
+				exit 0
+			fi
+			case "$1" in
+				--host) host="$2" ;;
+				--directive) directive="$2" ;;
+			esac
+			shift 2
+			;;
 		*)
 			echo "session-start.sh: unknown argument '$1'" >&2
 			exit 0
 			;;
 	esac
 done
-[ -n "$host" ] || host="$(sluice_host)"
-[ "$host" = unknown ] && host=claude
+[ -n "$host" ] || host=claude
 # host.sh reads $HOME bare, and a hook runs wherever the harness was launched,
 # HOME or not; unset, the root is as unreachable as it was before hosts.
 state_root="$(set +u; sluice_state_root "$host")" || exit 0

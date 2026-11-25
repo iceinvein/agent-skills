@@ -30,8 +30,8 @@
 #
 # Usage: stop-guard.sh [--host <claude|codex|antigravity>]
 #
-# The installer passes --host, as session-start.sh explains; without it the
-# host is the one host.sh detects, and Claude when there is none to detect.
+# The installer passes --host, and without it the host is Claude, as
+# session-start.sh explains.
 
 set -uo pipefail
 
@@ -42,15 +42,21 @@ source "$here/host.sh"
 host=""
 while [ $# -gt 0 ]; do
 	case "$1" in
-		--host) host="${2-}"; shift 2 ;;
+		--host)
+			if [ $# -lt 2 ]; then
+				echo "stop-guard.sh: --host needs a value" >&2
+				exit 0
+			fi
+			host="$2"
+			shift 2
+			;;
 		*)
 			echo "stop-guard.sh: unknown argument '$1'" >&2
 			exit 0
 			;;
 	esac
 done
-[ -n "$host" ] || host="$(sluice_host)"
-[ "$host" = unknown ] && host=claude
+[ -n "$host" ] || host=claude
 # host.sh reads $HOME bare, and a hook runs wherever the harness was launched,
 # HOME or not; unset, the root is as unreachable as it was before hosts.
 state_root="$(set +u; sluice_state_root "$host")" || exit 0
@@ -79,8 +85,21 @@ fi
 # above all, and says so with fullyIdle false. That is neither a handback nor a
 # stall, so it is let through before anything is asked of it, the board
 # included.
+#
+# A subagent fires its own SessionStart and Stop under its own conversation, so
+# it is stamped like the controller and would be nudged and gated for work it
+# was dispatched to do. Its transcript opens with the system message carrying
+# its prompt, and only a controller's holds input the user typed, which it has
+# by its first Stop. A transcript that cannot be read tells neither apart, and
+# the gates below are left to answer for it.
 if [ "$host" = antigravity ] && [ -n "$input" ]; then
 	[ "$(printf '%s' "$input" | jq -r '.fullyIdle' 2>/dev/null)" = "false" ] && exit 0
+	agy_transcript="$(printf '%s' "$input" | jq -r '.transcriptPath // empty' 2>/dev/null)"
+	if [ -f "$agy_transcript" ]; then
+		jq -e -n -R 'any(inputs | fromjson? // empty; .type == "USER_INPUT" and .source == "USER_EXPLICIT")' \
+			"$agy_transcript" >/dev/null 2>&1
+		[ "$?" = 1 ] && exit 0
+	fi
 	input="$(printf '%s' "$input" | jq -c '{session_id: .conversationId, cwd: (.cwd // .workspacePaths[0]?), transcript_path: .transcriptPath, stop_hook_active: (.continuationActive // false)}' 2>/dev/null)" || input=""
 fi
 
@@ -182,23 +201,16 @@ board_handback() {
 	local keep="" root owner
 	[ -z "$refused" ] && [ -n "$sid" ] || return 0
 	case "$sid" in */* | .*) return 0 ;; esac
-	# Must match the root board-index.sh and board.sh resolve.
-	if [ -n "${SLUICE_BOARD_DIR:-}" ]; then
-		root="$SLUICE_BOARD_DIR"
-	elif [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
-		root="$CLAUDE_CONFIG_DIR/sluice/board"
-	elif [ -n "${HOME:-}" ]; then
-		root="$HOME/.claude/sluice/board"
-	else
-		return 0
-	fi
+	# The hook's host names the board, not the environment: a Codex hook carries
+	# no CODEX_* variable for board-index.sh to detect it by.
+	root="${SLUICE_BOARD_DIR:-$state_root/board}"
 	[ -f "$root/sessions/$sid.json" ] || return 0
 	[ -n "$resolved" ] || resolve_run_tree
 	if [ -n "$run_tree" ] && owner="$(jq -r '.session // empty' "$run_tree/.sluice/run.json" 2>/dev/null)" \
 		&& [ "$owner" = "$sid" ]; then
 		keep="--keep-deep"
 	fi
-	bash "$here/board-index.sh" handback "$sid" $keep >/dev/null 2>&1 || true
+	SLUICE_HOST="$host" SLUICE_BOARD_DIR="$root" bash "$here/board-index.sh" handback "$sid" $keep >/dev/null 2>&1 || true
 }
 translated=""
 finish() {
@@ -252,11 +264,12 @@ read_moved
 # is translated first, and only when a check will read it. A transcript that
 # will not translate leaves those checks unanswered rather than refusing, and
 # transcript.sh says why on stderr.
+unread=""
 if [ -n "$moved_tree" ] && [ -f "$transcript" ]; then
 	case "$host" in
 		codex | antigravity)
 			translated="$(mktemp "${TMPDIR:-/tmp}/sluice-transcript.XXXXXX")" || exit 0
-			bash "$here/transcript.sh" --host "$host" "$transcript" >"$translated" || : >"$translated"
+			bash "$here/transcript.sh" --host "$host" "$transcript" >"$translated" || unread=1
 			transcript="$translated"
 			;;
 	esac
@@ -292,6 +305,7 @@ route_def='def route: "(?:^|[;&|(])[[:space:]]*(?:(?:bash|sh|zsh)[[:space:]]+)?(
 # answer and takes it.
 entry_nudge() {
 	[ -n "$moved_tree" ] || return 0
+	[ -z "$unread" ] || return 0
 
 	# Two directories rather than one name and one suffixed name: sharing a
 	# namespace means a session id ending in `.nudged` silently disarms the
@@ -361,6 +375,7 @@ fi
 verify_gate() {
 	local channel recorded now
 	[ -n "$moved_tree" ] || return 0
+	[ -z "$unread" ] || return 0
 	[ -f "$transcript" ] || return 0
 
 	# Unparseable lines are dropped for the reason the entry check gives: the
