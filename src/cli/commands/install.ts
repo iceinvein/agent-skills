@@ -33,7 +33,7 @@ export async function installSkill(
     const resolved = config
       ? { ...manifest, install: { ...manifest.install, [tool]: resolveInstallConfig(config, isGlobal) } }
       : manifest;
-    const toolFiles = await adapter.install(cwd, resolved, files, activation);
+    const toolFiles = await adapter.install(cwd, resolved, files, activation, isGlobal);
     installed[tool] = toolFiles;
     await addSkillToLockfile(cwd, manifest.name, tool, {
       version: manifest.version,

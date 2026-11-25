@@ -322,9 +322,10 @@ export type Adapter = {
     cwd: string,
     manifest: SkillManifest,
     files: Map<string, string>,
-    activation?: ActivationMode
+    activation?: ActivationMode,
+    isGlobal?: boolean
   ): Promise<string[]>;
-  remove(cwd: string, manifest: SkillManifest, installedFiles: string[]): Promise<void>;
+  remove(cwd: string, manifest: SkillManifest, installedFiles: string[], isGlobal?: boolean): Promise<void>;
 };
 
 export const claudeAdapter: Adapter = {

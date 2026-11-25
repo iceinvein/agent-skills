@@ -4,7 +4,7 @@ import { readLockfile, removeSkillFromLockfile } from "../lockfile";
 import { fetchSkillManifest } from "../github";
 import { getAdapter } from "../adapters";
 import { unwireSessionStartHook, unwireStatusLine } from "../adapters/claude";
-import { unwireCodexHooks } from "../adapters/codex";
+import { codexHooksPathsToUnwire, unwireCodexHooks } from "../adapters/codex";
 import { unwireAntigravityHooks, unwireAntigravityStatusLine } from "../adapters/antigravity";
 import { resolveInstallConfig, type LockfileEntry, type SkillManifest, type ToolInstallRecord, type ToolName } from "../types";
 
@@ -76,7 +76,8 @@ async function removeWithoutManifest(
   cwd: string,
   skillName: string,
   tools: LockfileEntry["tools"],
-  reason: string
+  reason: string,
+  isGlobal: boolean
 ): Promise<{ removed: string[]; warnings: string[] }> {
   const removed: string[] = [];
   const warnings: string[] = [];
@@ -91,7 +92,9 @@ async function removeWithoutManifest(
     record.files.filter((f) => f.endsWith("SKILL.md")).map((f) => join(cwd, dirname(f)));
   if (tools.codex) {
     for (const bundleDir of skillDirs(tools.codex)) {
-      await unwireCodexHooks(join(cwd, ".codex/hooks.json"), bundleDir);
+      for (const hooksPath of codexHooksPathsToUnwire(cwd, isGlobal)) {
+        await unwireCodexHooks(hooksPath, bundleDir);
+      }
     }
   }
   if (tools.antigravity) {
@@ -183,7 +186,7 @@ export async function removeSkill(
         return false;
       });
       const resolved = { ...manifest, install: { ...manifest.install, [tool]: config } };
-      await adapter.remove(cwd, resolved, toolFiles);
+      await adapter.remove(cwd, resolved, toolFiles, isGlobal);
     }
 
     let warnings: string[] = [];
@@ -192,7 +195,8 @@ export async function removeSkill(
         cwd,
         skillName,
         dropped,
-        `The manifest no longer lists ${Object.keys(dropped).join(", ")}`
+        `The manifest no longer lists ${Object.keys(dropped).join(", ")}`,
+        isGlobal
       ));
     }
 
@@ -204,7 +208,8 @@ export async function removeSkill(
     cwd,
     skillName,
     entry.tools,
-    `Manifest unavailable (${manifestResult.error})`
+    `Manifest unavailable (${manifestResult.error})`,
+    isGlobal
   );
   await removeSkillFromLockfile(cwd, skillName);
   return { ok: true, removed, ...(warnings.length > 0 ? { warnings } : {}) };
