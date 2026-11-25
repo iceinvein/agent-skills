@@ -30,6 +30,15 @@ export function codexHooksPath(cwd: string, isGlobal: boolean | undefined): stri
   return isGlobal && codexHome ? join(codexHome, "hooks.json") : join(cwd, ".codex/hooks.json");
 }
 
+// CODEX_HOME may have changed since the install, so a global remove also tries
+// the path an install without it would have used; a file holding none of ours
+// is left as it is.
+export function codexHooksPathsToUnwire(cwd: string, isGlobal: boolean | undefined): string[] {
+  const projectPath = join(cwd, ".codex/hooks.json");
+  const path = codexHooksPath(cwd, isGlobal);
+  return path === projectPath ? [path] : [path, projectPath];
+}
+
 export async function wireCodexHooks(
   hooksPath: string,
   bundleDir: string,
@@ -208,7 +217,9 @@ export const codexAdapter: Adapter = {
       // The install's activation is not known here, so a session install with
       // no hooks file is a no-op rather than a reason to skip this.
       if (config.bundleRoot) {
-        await unwireCodexHooks(codexHooksPath(cwd, isGlobal), join(cwd, config.bundleRoot));
+        for (const hooksPath of codexHooksPathsToUnwire(cwd, isGlobal)) {
+          await unwireCodexHooks(hooksPath, join(cwd, config.bundleRoot));
+        }
       }
 
       // Run postremove before deleting files (so the script is still on disk)

@@ -405,3 +405,14 @@ test("a global codex install without CODEX_HOME wires hooks into cwd/.codex/hook
   });
   expect(readHooks().hooks.Stop.length).toBe(1);
 });
+
+test("removing a global codex install after CODEX_HOME was set unwires cwd/.codex/hooks.json", async () => {
+  let installed: string[] = [];
+  await withCodexHome(undefined, async () => {
+    installed = await codexAdapter.install(TMP, hookedManifest, skillFiles(), "global", true);
+  });
+  await withCodexHome(join(TMP, "codex-home"), async () => {
+    await codexAdapter.remove(TMP, hookedManifest, installed, true);
+  });
+  expect(readHooks()).toEqual({});
+});

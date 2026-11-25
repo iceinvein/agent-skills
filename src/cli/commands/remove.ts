@@ -4,7 +4,7 @@ import { readLockfile, removeSkillFromLockfile } from "../lockfile";
 import { fetchSkillManifest } from "../github";
 import { getAdapter } from "../adapters";
 import { unwireSessionStartHook, unwireStatusLine } from "../adapters/claude";
-import { codexHooksPath, unwireCodexHooks } from "../adapters/codex";
+import { codexHooksPathsToUnwire, unwireCodexHooks } from "../adapters/codex";
 import { unwireAntigravityHooks, unwireAntigravityStatusLine } from "../adapters/antigravity";
 import { resolveInstallConfig, type LockfileEntry, type SkillManifest, type ToolInstallRecord, type ToolName } from "../types";
 
@@ -92,7 +92,9 @@ async function removeWithoutManifest(
     record.files.filter((f) => f.endsWith("SKILL.md")).map((f) => join(cwd, dirname(f)));
   if (tools.codex) {
     for (const bundleDir of skillDirs(tools.codex)) {
-      await unwireCodexHooks(codexHooksPath(cwd, isGlobal), bundleDir);
+      for (const hooksPath of codexHooksPathsToUnwire(cwd, isGlobal)) {
+        await unwireCodexHooks(hooksPath, bundleDir);
+      }
     }
   }
   if (tools.antigravity) {
