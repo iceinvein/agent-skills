@@ -158,3 +158,28 @@ test("remove deletes a codex skill's directory", async () => {
   await codexAdapter.remove(TMP, skillManifest, installed);
   expect(existsSync(join(TMP, ".agents/skills/x"))).toBe(false);
 });
+
+const promptOnlyManifest = (name: string): SkillManifest => ({
+  name,
+  version: "1.0.0",
+  description: "Prompt-only skill",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["codex"],
+  files: { prompt: "SKILL.md" },
+  install: { codex: { prompt: `.agents/skills/${name}/SKILL.md` } },
+});
+
+test("remove of a prompt-only codex skill keeps another skill's directory", async () => {
+  const installedA = await codexAdapter.install(TMP, promptOnlyManifest("a"), new Map([["SKILL.md", "# A"]]));
+  await codexAdapter.install(TMP, promptOnlyManifest("b"), new Map([["SKILL.md", "# B"]]));
+  await codexAdapter.remove(TMP, promptOnlyManifest("a"), installedA);
+  expect(readFileSync(join(TMP, ".agents/skills/b/SKILL.md"), "utf-8")).toBe("# B");
+});
+
+test("remove of the only prompt-only codex skill leaves .agents/skills standing", async () => {
+  const installed = await codexAdapter.install(TMP, promptOnlyManifest("a"), new Map([["SKILL.md", "# A"]]));
+  await codexAdapter.remove(TMP, promptOnlyManifest("a"), installed);
+  expect(existsSync(join(TMP, ".agents/skills/a"))).toBe(false);
+  expect(existsSync(join(TMP, ".agents/skills"))).toBe(true);
+});

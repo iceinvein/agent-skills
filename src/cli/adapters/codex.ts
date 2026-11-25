@@ -93,7 +93,10 @@ export const codexAdapter: Adapter = {
       }
 
       const stops = [cwd];
+      // The skills directory is shared with other skills and other tools, so
+      // pruning stops at the skill's own parent whether or not it has a bundle.
       if (config.bundleRoot) stops.push(join(cwd, config.bundleRoot, ".."));
+      else stops.push(join(cwd, dirname(config.prompt), ".."));
       removeInstalledFiles(cwd, installedFiles, stops, new Set());
     }
   },
