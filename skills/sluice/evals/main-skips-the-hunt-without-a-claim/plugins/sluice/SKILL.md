@@ -31,8 +31,8 @@ Two subsystems is `main`; the third is what makes it `deep`.
 `deep` stops: once for design sign-off before code, once for the plan and
 pre-flight together before Task 1. A stop ends your turn.
 
-A choice that is your partner's to make goes to them through `AskUserQuestion`
-wherever the harness has it, at a stop or between them: options to pick from,
+A choice that is your partner's to make goes to them through the question tool
+(`## Hosts` names it per host) wherever the harness has it, at a stop or between them: options to pick from,
 your recommendation first, not a paragraph or a lettered list to reply to.
 Asking is not itself a stop, however many options it carried, because the
 answer comes back to you and the run never left your hands. So at a stop, ask
@@ -73,7 +73,7 @@ One line each. Read the reference only on friction: the moment you notice
 yourself wanting to skip the rule, or arguing that this one is the exception.
 
 - **Agree intent** before building. One question at a time, through
-  `AskUserQuestion`. Propose approaches with a recommendation, not a survey.
+  the question tool. Propose approaches with a recommendation, not a survey.
   `main` agrees in a message, `deep` writes it down. `references/intent.md`
 - **Test first.** The test comes before the code; run it while it should
   still be failing, then write the least code that turns it green. Skip that
@@ -129,7 +129,7 @@ Design to `docs/specs/YYYY-MM-DD-<topic>.md`, plan to
 `docs/plans/YYYY-MM-DD-<topic>.md`, unless the repo has a convention or
 your partner states a preference. Get the design signed off before code. When
 the design's shape turns on a fork only your partner can settle, ask that one
-question through `AskUserQuestion`, with your recommendation, before the design
+question through the question tool, with your recommendation, before the design
 is written. `references/deep-channel.md` has the test for what counts.
 
 Read the repo before the walk and before any fork question: prior designs, the
@@ -209,7 +209,7 @@ instead of to the branch at large.
 
 Pre-flight rides in that same stop: which flagged tasks get a reviewer, which
 mechanical ones the plan marked for low effort, and whether the work runs
-in a worktree. Ask them through `AskUserQuestion`, one question each with the
+in a worktree. Ask them through the question tool, one question each with the
 counts in the options, never as a paragraph or a lettered list, then end the
 turn on the answers. Task 1 opens on their next
 instruction, and an answer that already carries one is that instruction. A
@@ -255,3 +255,17 @@ The test is whether that pipeline governs the work in front of you, not whether
 a plugin is installed. A repo whose own instructions mandate the sequence rules
 this router out exactly as the plugin does, with the plugin disabled or absent.
 Stand down and say so once, in the same breath you would have named a channel.
+
+## Hosts
+
+The rest of this skill and its references name a tool by what it does: the
+question tool, dispatch a subagent, the explorer, the worktree. This table is
+the one place that says what each is called on each host.
+
+| | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| Question tool | `AskUserQuestion` | `request_user_input`: at most three options a question, recommendation first, and at most three questions a call, so a longer set goes out in successive calls | `ask_question` |
+| Dispatch a subagent | the Agent tool | `spawn_agent`, then `wait_agent` | `invoke_subagent` |
+| Explorer | the Explore agent | `spawn_agent` told to read and write nothing (Codex shows no built-in explorer type) | `invoke_subagent` told to read and write nothing |
+| Low effort | `subagent_type: sluice-implementer-low` (`sluice:sluice-implementer-low` under a plugin install) | `spawn_agent` with `reasoning_effort: "low"` and `fork_turns: "none"`: Codex takes an effort override only with `fork_turns: "none"`, and only when skill instructions ask, which this row is | not available: the task runs at the session's effort, and pre-flight says so |
+| Worktree | the harness's worktree tool; cut by hand under `.claude/worktrees/` | `git worktree add` under `.sluice/worktrees/` | `Workspace: branch` for implementers, `git worktree add` under `.sluice/worktrees/` for the controller |

@@ -204,16 +204,26 @@ describe("sluice effort routing", () => {
 		expect(bullet).toMatch(/session/i);
 	});
 
-	// The Agent tool takes a model and no effort, so an effort only reaches a
-	// subagent through an agent definition. Naming it is what makes the mark do
-	// anything at dispatch.
-	test("an Effort: low task is dispatched on the low-effort implementer", () => {
-		const bullet = section(DEEP, "Dispatch rules")
-			.split("\n- ")
-			.find((b) => /sluice-implementer-low/.test(b));
-		expect(bullet).toBeDefined();
-		expect(bullet).toContain("subagent_type: sluice-implementer-low");
-		expect(bullet).toContain("Effort: low");
+	// Claude's Agent tool takes a model and no effort, so an effort only reaches a
+	// subagent there through an agent definition; Codex takes it on the call.
+	// Naming both is what makes the mark do anything at dispatch.
+	test("an Effort: low task is dispatched on each host's low-effort row", () => {
+		const row = section(SKILL, "Hosts")
+			.split("\n")
+			.find((l) => l.startsWith("| Low effort"));
+		expect(row).toBeDefined();
+		expect(row).toContain("sluice-implementer-low");
+		expect(row).toContain('reasoning_effort: "low"');
+	});
+
+	test("the Hosts table names each host's question tool", () => {
+		const row = section(SKILL, "Hosts")
+			.split("\n")
+			.find((l) => l.startsWith("| Question tool"));
+		expect(row).toBeDefined();
+		expect(row).toContain("AskUserQuestion");
+		expect(row).toContain("request_user_input");
+		expect(row).toContain("ask_question");
 	});
 
 	// An eval run copied an open choice into the brief, let the implementer pick,
@@ -375,7 +385,7 @@ describe("sluice asks its choices through the question tool", () => {
 
 	test("the router sends a choice for the partner through the tool, and a stop still ends the turn", () => {
 		const route = section(SKILL, "Route first");
-		expect(route).toContain("AskUserQuestion");
+		expect(route).toContain("question tool");
 		expect(route).toMatch(/end the turn/i);
 	});
 
@@ -383,23 +393,23 @@ describe("sluice asks its choices through the question tool", () => {
 		const rule = section(SKILL, "The rules")
 			.split("\n- ")
 			.find((b) => b.startsWith("**Agree intent**"));
-		expect(rule).toContain("AskUserQuestion");
-		expect(INTENT).toContain("AskUserQuestion");
+		expect(rule).toContain("question tool");
+		expect(INTENT).toContain("question tool");
 	});
 
 	test("the router asks the design fork through the tool before the design", () => {
 		const fork = sentenceWith(section(SKILL, "Deep channel"), /\bfork\b/);
-		expect(fork).toContain("AskUserQuestion");
+		expect(fork).toContain("question tool");
 		expect(fork).toMatch(/before the design/);
 	});
 
 	test("the router asks pre-flight through the tool", () => {
-		expect(sentenceWith(section(SKILL, "Deep channel"), /^Ask them/)).toContain("AskUserQuestion");
+		expect(sentenceWith(section(SKILL, "Deep channel"), /^Ask them/)).toContain("question tool");
 	});
 
 	test("the reference asks pre-flight through the tool, then ends the turn on the answers", () => {
 		const preflight = section(DEEP, "Pre-flight");
-		expect(preflight).toContain("AskUserQuestion");
+		expect(preflight).toContain("question tool");
 		expect(preflight).toMatch(/end the turn/);
 	});
 
@@ -412,7 +422,7 @@ describe("sluice asks its choices through the question tool", () => {
 	});
 
 	test("finish offers its three options through the tool", () => {
-		expect(sentenceWith(FINISH, /three options/)).toContain("AskUserQuestion");
+		expect(sentenceWith(FINISH, /three options/)).toContain("question tool");
 	});
 });
 
@@ -942,7 +952,7 @@ describe("sluice deep designs read the ground first", () => {
 	test("the ground is read by a read-only dispatch, with the controller's own read as the fallback", () => {
 		const ground = flat(section(DEEP, "The ground"));
 		expect(ground).toMatch(/read-only/);
-		expect(ground).toContain("Explore");
+		expect(ground).toContain("explorer");
 		expect(ground).toMatch(/your own read|read (the repo|it) yourself/);
 	});
 
@@ -964,7 +974,7 @@ describe("sluice deep designs read the ground first", () => {
 	test("the router reads the ground before any fork question is asked", () => {
 		const paras = section(SKILL, "Deep channel").split("\n\n").map((p) => p.replace(/\s+/g, " "));
 		const ground = paras.findIndex((p) => p.includes("## The ground"));
-		const fork = paras.findIndex((p) => /\bfork\b/.test(p) && p.includes("AskUserQuestion"));
+		const fork = paras.findIndex((p) => /\bfork\b/.test(p) && p.includes("question tool"));
 		expect(ground).toBeGreaterThan(-1);
 		expect(ground < fork || /before any fork question/.test(paras[ground] as string)).toBe(true);
 	});

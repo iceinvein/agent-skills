@@ -183,7 +183,7 @@ partner can settle, one whose answer changes the design's shape (where state
 lives, what shares it, which process owns it) rather than a value the design can
 leave as config, ask it as one question with your recommendation before the
 design is written, and write the design on the answer. Ask it with
-`AskUserQuestion` where there is one, which returns the answer without ending
+the question tool where there is one, which returns the answer without ending
 the turn; without one, the question is a stop of its own, and the design is
 written, to its file, on the next turn. A design drafted across both branches of
 a fork doubles the reading and still has to be rewritten. Anything you can
@@ -219,7 +219,7 @@ Ask for three things, each cited by path:
 3. **Stated constraints.** Repo instructions, CI gates, the test runner and its
    conventions, and release steps that the design or its plan will answer to.
 
-Dispatch it as a read-only Explore agent where the harness has one, for the
+Dispatch it to the explorer, a read-only subagent, where the harness has one, for the
 reason the reviewer is dispatched: the file dumps fill its context instead of
 yours, and you only need what it concluded. Where there is no dispatch, it is
 your own read, with the same three questions. Either way the findings go into
@@ -244,7 +244,7 @@ The spec has a fixed shape, because the intent check reads it by section:
 ```
 
 `## Intent` holds the request quoted verbatim, each question asked through
-`AskUserQuestion` with the answer it got, and a table mapping each ask to the
+the question tool with the answer it got, and a table mapping each ask to the
 `D<n>` decisions that deliver it, or to `## Out of scope` with the reason.
 Decisions are headed `### D<n>. <title>`, which is what `plan.sh validate`
 reads. Out of scope is its own section and never a numbered decision, because
@@ -348,7 +348,7 @@ review: your own read is weaker, and your partner should know it was yours.
 ## Pre-flight
 
 Design signed off, plan written, nothing built yet. Before Task 1, stop once
-and settle three things with your partner. Ask them with `AskUserQuestion`,
+and settle three things with your partner. Ask them with the question tool,
 one question per decision, your recommendation as the first option and the
 counts in the option text: what you are after is a decision, and a wall of
 considerations asks them to extract the decision from it first. A lettered
@@ -386,7 +386,9 @@ ratification rather than a fresh judgment, and it carries the count: six of
 nine at low effort and three at this session's, take it, put everything at the
 session's effort, or name the exceptions. The count is what your partner
 prices. "I will use low effort where it fits" prices nothing, and it also
-arrives after the tokens are spent.
+arrives after the tokens are spent. On a host with no low-effort dispatch
+(the `## Hosts` table in SKILL.md), the count says so: the marked tasks run
+at the session's effort there.
 
 **Workspace, commits and concurrency.** One worktree for the plan, one per
 concurrent implementer, or straight onto the current branch; and with it who
@@ -402,7 +404,9 @@ your partner needs in front of them. Implementing onto main or master needs
 their say-so and this is where you get it. Known friction in a worktree for this
 repo, a lint target that resolves through a symlink, a build that needs its own
 install, belongs in the option text where it can affect the answer, not in a
-footnote after they have chosen.
+footnote after they have chosen. Where a sandbox refuses `git worktree add`
+(Codex under `workspace-write`, Antigravity's terminal sandbox), say so in the
+question and make working in the main tree the option.
 
 That question settles where the implementers run, not whether a task may be
 dispatched at all, and the shared-tree and current-branch options have to say
@@ -545,12 +549,13 @@ reads the run state rather than the plan: it sees what has actually landed.
   in one tree contend on the git index and on `HEAD` even when their files
   never meet. One worktree per concurrent implementer, or run them serially.
   Those worktrees cost something, which is why pre-flight asks rather than
-  assumes. Where the Agent tool refuses its own worktree isolation, cut each
-  one yourself, `git worktree add -b <plan-branch>-t<n>
-  .claude/worktrees/<topic>-t<n> <plan-branch>`, name the path in that task's
+  assumes. Where dispatching a subagent refuses its own worktree isolation, cut
+  each one yourself, `git worktree add -b <plan-branch>-t<n>
+  <worktree dir>/<topic>-t<n> <plan-branch>`, name the path in that task's
   brief as the only tree it works in, and merge each branch back once its task
-  lands. Keep them under `.claude/worktrees/` in the repo, where the harness
-  cuts its own: permissions scoped to the project cover that path, and a
+  lands. Keep them in the host's worktree directory in the repo (the
+  `## Hosts` table in SKILL.md), or under `.sluice/worktrees/` where the host
+  has none: permissions scoped to the project cover that path, and a
   sibling directory outside it can leave the implementer's Write and Edit
   denied. A refused isolation flag has not
   taken the worktree away, only the tool's way of cutting it, so falling back
@@ -592,12 +597,13 @@ reads the run state rather than the plan: it sees what has actually landed.
 - **The plan and pre-flight decide the effort, not the moment of dispatch.** A
   task with no `Effort` line goes out on this session's model and effort, and a
   downshift that was neither marked nor ratified is a saving your partner never
-  agreed to. A task ratified at `Effort: low` goes out with
-  `subagent_type: sluice-implementer-low` (`sluice:sluice-implementer-low`
-  under a Claude Code plugin install), the agent sluice installs with
-  `effort: low` and `model: inherit`: the Agent tool takes a model and no
-  effort, so an agent definition is the one place a dispatch's effort can be
-  set. Reviewers are the
+  agreed to. A task ratified at `Effort: low` goes out on the
+  low-effort row of the `## Hosts` table in SKILL.md. On Claude Code that is
+  `sluice-implementer-low`, the agent sluice installs with `effort: low` and
+  `model: inherit`, because a Claude dispatch takes a model and no effort, so
+  an agent definition is the one place its effort can be set. On Codex the
+  dispatch carries the effort itself, and on Antigravity the task runs at the
+  session's effort. Reviewers are the
   other half of that rule: a review never runs below the effort that built the
   task, so the review of an `Effort: low` task goes out on this session's
   effort and never on the low agent.
