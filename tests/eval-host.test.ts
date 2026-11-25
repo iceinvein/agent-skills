@@ -320,6 +320,47 @@ describe("the runner", () => {
 		]);
 	});
 
+	const otherHosts = {"CLAUDE_CODE_SESSION_ID":"claude-session","CLAUDE_CONFIG_DIR":"/nowhere/.claude","CODEX_THREAD_ID":"codex-thread","CODEX_SESSION_ID":"codex-session","ANTIGRAVITY_CONVERSATION_ID":"agy-conversation","SLUICE_HOST":"claude"};
+
+	for (const host of ["codex", "antigravity"]) {
+		test(`the ${host} run sees no host's session variable from the runner's environment`, () => {
+			const envFile = join(temp("eval-host-env-"), "env.json");
+			dryRun({ ...otherHosts, STUB_ENV_FILE: envFile }, {}, [], host);
+			const seen: string[] = JSON.parse(readFileSync(envFile, "utf8"));
+			for (const name of Object.keys(otherHosts)) expect(seen).not.toContain(name);
+			expect(seen).toContain("HOME");
+			expect(seen).toContain("CODEX_HOME");
+		});
+	}
+
+	function withoutRunNoise(result: { date?: string; cases: Record<string, { runs: { session?: string }[] }> }) {
+		const { date: _date, ...rest } = result;
+		for (const c of Object.values(rest.cases)) for (const r of c.runs) delete r.session;
+		return rest;
+	}
+	const progress = (out: string) => out.split("\n").filter((l) => / run \d+\/\d+: |: skipped, /.test(l));
+
+	test("--jobs 3 writes the same results file as --jobs 1", () => {
+		const env = { STUB_SESSION_PER_RUN: "1" };
+		const serial = dryRun(env, {}, ["--runs", "2", "--jobs", "1"]);
+		const parallel = dryRun(env, {}, ["--runs", "2", "--jobs", "3"]);
+		expect(parallel.code).toBe(0);
+		expect(Object.keys(parallel.result.cases)).toEqual([
+			"answers-without-a-scaffold",
+			"uses-a-helper",
+			"writes-the-notes",
+		]);
+		expect(withoutRunNoise(parallel.result)).toEqual(withoutRunNoise(serial.result));
+	});
+
+	test("--jobs 3 prints the same progress lines in the same order as --jobs 1", () => {
+		const env = { STUB_SESSION_PER_RUN: "1" };
+		const serial = dryRun(env, {}, ["--runs", "2", "--jobs", "1"]);
+		const parallel = dryRun(env, {}, ["--runs", "2", "--jobs", "3"]);
+		expect(progress(parallel.out)).toEqual(progress(serial.out));
+		expect(progress(serial.out)).toHaveLength(7);
+	});
+
 	test("a case with no case.yaml is run and graded", () => {
 		const run = dryRun();
 		const only = run.result.cases["answers-without-a-scaffold"].runs[0];

@@ -6,6 +6,9 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
+
+// The runner's tests read which variables the host was given.
+if (process.env.STUB_ENV_FILE) writeFileSync(process.env.STUB_ENV_FILE, JSON.stringify(Object.keys(process.env).sort()));
 if (args[0] === "--version") {
 	console.log("codex-cli 0.0.0-stub");
 	process.exit(0);
@@ -19,7 +22,8 @@ if (args[0] !== "exec" || !args.includes("--dangerously-bypass-hook-trust")) {
 	process.exit(2);
 }
 
-const session = "01b0c0de-0000-7000-8000-00000000e7a1";
+// Runs side by side need their own sessions, as real ones have.
+const session = process.env.STUB_SESSION_PER_RUN ? crypto.randomUUID() : "01b0c0de-0000-7000-8000-00000000e7a1";
 const cwd = process.cwd();
 const hooks: Record<string, { hooks: { command: string }[] }[]> = {};
 args.forEach((arg, i) => {
