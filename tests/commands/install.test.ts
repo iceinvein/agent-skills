@@ -2,7 +2,8 @@
 import { test, expect, beforeEach, afterEach } from "bun:test";
 import { installSkill } from "../../src/cli/commands/install";
 import { readLockfile } from "../../src/cli/lockfile";
-import { mkdirSync, rmSync, readFileSync } from "node:fs";
+import type { SkillManifest } from "../../src/cli/types";
+import { mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const TMP = join(import.meta.dir, ".tmp-install");
@@ -30,7 +31,7 @@ test("installSkill installs prompt skill to detected tool", async () => {
   };
   const files = new Map([["SKILL.md", "# Design Review"]]);
 
-  const result = await installSkill(TMP, manifest, files, ["claude"]);
+  const result = await installSkill(TMP, manifest, files, ["claude"], undefined, false);
 
   expect(result.ok).toBe(true);
   const content = readFileSync(join(TMP, ".claude/skills/design-review/SKILL.md"), "utf-8");
@@ -56,7 +57,7 @@ test("installSkill skips tools not in manifest", async () => {
   };
   const files = new Map([["SKILL.md", "# Design Review"]]);
 
-  const result = await installSkill(TMP, manifest, files, ["claude", "cursor"]);
+  const result = await installSkill(TMP, manifest, files, ["claude", "cursor"], undefined, false);
 
   expect(result.ok).toBe(true);
   if (result.ok) {
@@ -80,7 +81,7 @@ test("installSkill returns error when no compatible tools", async () => {
   };
   const files = new Map([["SKILL.md", "# Design Review"]]);
 
-  const result = await installSkill(TMP, manifest, files, ["claude"]);
+  const result = await installSkill(TMP, manifest, files, ["claude"], undefined, false);
 
   expect(result.ok).toBe(false);
 });
@@ -105,7 +106,7 @@ test("installSkill persists activation mode in lockfile and wires hook", async (
   };
   const files = new Map([["SKILL.md", "# Terse"]]);
 
-  const result = await installSkill(TMP, manifest, files, ["claude"], "global");
+  const result = await installSkill(TMP, manifest, files, ["claude"], "global", false);
   expect(result.ok).toBe(true);
 
   const lock = await readLockfile(TMP);
@@ -135,9 +136,44 @@ test("installSkill omits activation from lockfile when not specified", async () 
   };
   const files = new Map([["SKILL.md", "# Terse"]]);
 
-  const result = await installSkill(TMP, manifest, files, ["claude"]);
+  const result = await installSkill(TMP, manifest, files, ["claude"], undefined, false);
   expect(result.ok).toBe(true);
 
   const lock = await readLockfile(TMP);
   expect(lock.skills["terse"].activation).toBeUndefined();
+});
+
+const globalPathsManifest: SkillManifest = {
+  name: "x",
+  version: "1.0.0",
+  description: "x",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["claude"],
+  files: { prompt: "SKILL.md" },
+  install: {
+    claude: {
+      prompt: ".claude/skills/x/SKILL.md",
+      bundleRoot: ".claude/skills/x",
+      global: { prompt: ".alt/skills/x/SKILL.md", bundleRoot: ".alt/skills/x" },
+    },
+  },
+};
+
+test("installSkill writes under the global paths and records them in the lockfile for a global install", async () => {
+  const result = await installSkill(TMP, globalPathsManifest, new Map([["SKILL.md", "# X"]]), ["claude"], undefined, true);
+
+  expect(result.ok).toBe(true);
+  expect(readFileSync(join(TMP, ".alt/skills/x/SKILL.md"), "utf-8")).toBe("# X");
+  expect(existsSync(join(TMP, ".claude/skills/x"))).toBe(false);
+  const lock = await readLockfile(TMP);
+  expect(lock.skills["x"].files).toEqual([".alt/skills/x/SKILL.md"]);
+});
+
+test("installSkill writes under the project paths for a project install", async () => {
+  const result = await installSkill(TMP, globalPathsManifest, new Map([["SKILL.md", "# X"]]), ["claude"], undefined, false);
+
+  expect(result.ok).toBe(true);
+  expect(readFileSync(join(TMP, ".claude/skills/x/SKILL.md"), "utf-8")).toBe("# X");
+  expect(existsSync(join(TMP, ".alt"))).toBe(false);
 });

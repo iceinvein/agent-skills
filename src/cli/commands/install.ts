@@ -1,5 +1,5 @@
 // src/cli/commands/install.ts
-import type { SkillManifest, ToolName, ActivationMode } from "../types";
+import { resolveInstallConfig, type SkillManifest, type ToolName, type ActivationMode } from "../types";
 import { getAdapter } from "../adapters";
 import { addSkillToLockfile } from "../lockfile";
 
@@ -12,7 +12,8 @@ export async function installSkill(
   manifest: SkillManifest,
   files: Map<string, string>,
   targetTools: ToolName[],
-  activation?: ActivationMode
+  activation: ActivationMode | undefined,
+  isGlobal: boolean
 ): Promise<InstallResult> {
   const compatibleTools = targetTools.filter((t) => manifest.tools.includes(t));
   const skipped = targetTools.filter((t) => !manifest.tools.includes(t));
@@ -29,7 +30,11 @@ export async function installSkill(
 
   for (const tool of compatibleTools) {
     const adapter = getAdapter(tool);
-    const toolFiles = await adapter.install(cwd, manifest, files, activation);
+    const config = manifest.install[tool];
+    const resolved = config
+      ? { ...manifest, install: { ...manifest.install, [tool]: resolveInstallConfig(config, isGlobal) } }
+      : manifest;
+    const toolFiles = await adapter.install(cwd, resolved, files, activation);
     installed[tool] = toolFiles;
     allFiles.push(...toolFiles);
   }

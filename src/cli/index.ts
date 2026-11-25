@@ -195,7 +195,7 @@ async function installOne(
     }
   }
 
-  const result = await installSkill(installDir, manifest, filesResult, targetTools, activation);
+  const result = await installSkill(installDir, manifest, filesResult, targetTools, activation, isGlobal);
   if (!result.ok) {
     console.error(`Error: ${result.error}`);
     return false;
@@ -264,7 +264,7 @@ async function main() {
       }
 
       const removeDir = resolveInstallDir(flags);
-      const result = await removeSkill(removeDir, skillName);
+      const result = await removeSkill(removeDir, skillName, removeDir === homedir());
       if (!result.ok) {
         console.error(`Error: ${result.error}`);
         process.exit(1);

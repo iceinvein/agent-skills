@@ -4,7 +4,7 @@ import { readLockfile, removeSkillFromLockfile } from "../lockfile";
 import { fetchSkillManifest } from "../github";
 import { getAdapter } from "../adapters";
 import { unwireSessionStartHook, unwireStatusLine } from "../adapters/claude";
-import type { ToolName } from "../types";
+import { resolveInstallConfig, type ToolName } from "../types";
 
 type RemoveResult =
   | { ok: true; removed: string[]; warnings?: string[] }
@@ -42,7 +42,7 @@ function removeFileOrDir(fullPath: string): void {
   }
 }
 
-export async function removeSkill(cwd: string, skillName: string): Promise<RemoveResult> {
+export async function removeSkill(cwd: string, skillName: string, isGlobal: boolean): Promise<RemoveResult> {
   const lockfile = await readLockfile(cwd);
   const entry = lockfile.skills[skillName];
 
@@ -57,8 +57,10 @@ export async function removeSkill(cwd: string, skillName: string): Promise<Remov
     // Use adapters for clean removal
     for (const tool of entry.tools) {
       const adapter = getAdapter(tool as ToolName);
+      const manifest = manifestResult.manifest;
+      const rawConfig = manifest.install[tool as ToolName];
+      const config = rawConfig ? resolveInstallConfig(rawConfig, isGlobal) : undefined;
       const toolFiles = entry.files.filter((f) => {
-        const config = manifestResult.manifest.install[tool as ToolName];
         if (!config) return false;
         if (config.prompt && f === config.prompt) return true;
         if (config.supporting && Object.values(config.supporting).includes(f)) return true;
@@ -71,7 +73,8 @@ export async function removeSkill(cwd: string, skillName: string): Promise<Remov
         if (config.mcpServers && (f.includes(".claude/settings") || f.includes(".cursor/mcp") || f.includes(".gemini/settings"))) return true;
         return false;
       });
-      await adapter.remove(cwd, manifestResult.manifest, toolFiles);
+      const resolved = config ? { ...manifest, install: { ...manifest.install, [tool]: config } } : manifest;
+      await adapter.remove(cwd, resolved, toolFiles);
     }
 
     await removeSkillFromLockfile(cwd, skillName);
