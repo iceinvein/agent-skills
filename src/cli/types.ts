@@ -36,7 +36,18 @@ export type ToolInstallConfig = {
   bundleRoot?: string;
   postinstall?: string;
   postremove?: string;
+  // A harness can read skills from a different place under the home directory
+  // than under a project, so a global install may need its own paths.
+  global?: { prompt?: string; bundleRoot?: string };
 };
+
+export function resolveInstallConfig(config: ToolInstallConfig, isGlobal: boolean): ToolInstallConfig {
+  if (!isGlobal || config.global === undefined) return config;
+  const { global, ...resolved } = config;
+  if (global.prompt !== undefined) resolved.prompt = global.prompt;
+  if (global.bundleRoot !== undefined) resolved.bundleRoot = global.bundleRoot;
+  return resolved;
+}
 
 export type SkillBundle = {
   include: string[];
@@ -106,13 +117,35 @@ export function validateManifest(data: unknown): ValidationResult {
   if (!Array.isArray(d.tools) || d.tools.length === 0) {
     return { ok: false, error: "Missing or empty 'tools' array" };
   }
+  // A manifest written for a newer CLI may list a harness this one does not
+  // know; the known ones still install, and only a list with none left fails.
+  const tools: ToolName[] = [];
   for (const tool of d.tools) {
-    if (!TOOL_NAMES.includes(tool as ToolName)) {
-      return { ok: false, error: `Invalid tool '${tool}': must be one of ${TOOL_NAMES.join(", ")}` };
+    if (TOOL_NAMES.includes(tool as ToolName)) {
+      tools.push(tool as ToolName);
+    } else {
+      console.warn(`Ignoring unsupported tool '${tool}' in 'tools'`);
     }
+  }
+  if (tools.length === 0) {
+    return { ok: false, error: `No supported tools in 'tools': must include one of ${TOOL_NAMES.join(", ")}` };
   }
   if (typeof d.install !== "object" || d.install === null) {
     return { ok: false, error: "Missing 'install' configuration" };
+  }
+  for (const [tool, block] of Object.entries(d.install as Record<string, unknown>)) {
+    if (typeof block !== "object" || block === null) continue;
+    const global = (block as Record<string, unknown>).global;
+    if (global === undefined) continue;
+    if (typeof global !== "object" || global === null || Array.isArray(global)) {
+      return { ok: false, error: `'install.${tool}.global' must be an object` };
+    }
+    for (const field of ["prompt", "bundleRoot"] as const) {
+      const value = (global as Record<string, unknown>)[field];
+      if (value !== undefined && typeof value !== "string") {
+        return { ok: false, error: `'install.${tool}.global.${field}' must be a string` };
+      }
+    }
   }
 
   if (d.bundle !== undefined) {
@@ -191,5 +224,5 @@ export function validateManifest(data: unknown): ValidationResult {
     }
   }
 
-  return { ok: true, manifest: d as unknown as SkillManifest };
+  return { ok: true, manifest: { ...d, tools } as unknown as SkillManifest };
 }

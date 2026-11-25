@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { validateManifest, ACTIVATION_MODES } from "../src/cli/types";
+import { validateManifest, resolveInstallConfig, ACTIVATION_MODES } from "../src/cli/types";
 
 test("validateManifest accepts valid prompt skill", () => {
   const manifest = {
@@ -235,4 +235,73 @@ test("validateManifest accepts a bare claudeHookDirective with no bundleRoot", (
     activation: { modes: ["global"], default: "global", claudeHookDirective: "Activate terse." },
   });
   expect(result.ok).toBe(true);
+});
+
+const crossHarness = (over: Record<string, unknown>) => ({
+  name: "magpie",
+  version: "1.0.0",
+  description: "x",
+  author: "a",
+  type: "prompt",
+  tools: ["claude"],
+  install: { claude: { prompt: ".claude/skills/magpie/SKILL.md" } },
+  ...over,
+});
+
+// A manifest written for a newer CLI may name a harness this one has never
+// heard of; the tools it does know still install.
+test("validateManifest drops unknown tools and keeps the known ones", () => {
+  const result = validateManifest(crossHarness({ tools: ["claude", "hal9000"] }));
+  expect(result.ok).toBe(true);
+  if (result.ok) expect(result.manifest.tools).toEqual(["claude"]);
+});
+
+test("validateManifest rejects a tools list with no supported tool", () => {
+  const result = validateManifest(crossHarness({ tools: ["hal9000"] }));
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.error).toContain("No supported tools in 'tools'");
+});
+
+test("validateManifest rejects an install global that is not an object", () => {
+  const result = validateManifest(
+    crossHarness({
+      tools: ["codex"],
+      install: { codex: { prompt: ".codex/skills/magpie/SKILL.md", global: "yes" } },
+    }),
+  );
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.error).toContain("global");
+});
+
+test("validateManifest rejects an install global with a non-string prompt", () => {
+  const result = validateManifest(
+    crossHarness({
+      tools: ["codex"],
+      install: { codex: { prompt: ".codex/skills/magpie/SKILL.md", global: { prompt: 3 } } },
+    }),
+  );
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.error).toContain("global");
+});
+
+const codexInstall = {
+  prompt: ".agents/skills/magpie/SKILL.md",
+  bundleRoot: ".agents/skills/magpie",
+  postinstall: "scripts/setup.sh",
+  global: { prompt: ".codex/skills/magpie/SKILL.md", bundleRoot: ".codex/skills/magpie" },
+};
+
+test("resolveInstallConfig uses the global paths for a global install", () => {
+  expect(resolveInstallConfig(codexInstall, true)).toEqual({
+    prompt: ".codex/skills/magpie/SKILL.md",
+    bundleRoot: ".codex/skills/magpie",
+    postinstall: "scripts/setup.sh",
+  });
+});
+
+test("resolveInstallConfig keeps the project paths for a project install", () => {
+  const resolved = resolveInstallConfig(codexInstall, false);
+  expect(resolved.prompt).toBe(".agents/skills/magpie/SKILL.md");
+  expect(resolved.bundleRoot).toBe(".agents/skills/magpie");
+  expect(resolved.postinstall).toBe("scripts/setup.sh");
 });
