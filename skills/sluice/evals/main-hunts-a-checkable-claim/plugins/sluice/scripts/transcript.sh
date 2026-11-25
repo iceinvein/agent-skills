@@ -27,11 +27,16 @@ HOST=""
 MODE="translate"
 ARG=""
 
+# shift 2 with one argument left fails without shifting, and the loop would
+# then spin forever on the same flag.
 while [ $# -gt 0 ]; do
 	case "$1" in
-		--host) HOST="${2-}"; shift 2 ;;
-		--locate) MODE="locate"; ARG="${2-}"; shift 2 ;;
-		--agents) MODE="agents"; ARG="${2-}"; shift 2 ;;
+		--host|--locate|--agents) [ $# -ge 2 ] || usage "$1 needs a value" ;;
+	esac
+	case "$1" in
+		--host) HOST="$2"; shift 2 ;;
+		--locate) MODE="locate"; ARG="$2"; shift 2 ;;
+		--agents) MODE="agents"; ARG="$2"; shift 2 ;;
 		-*) usage "unknown argument '$1'" ;;
 		*) ARG="$1"; shift ;;
 	esac
