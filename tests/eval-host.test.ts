@@ -228,17 +228,23 @@ describe("case preparation", () => {
 	});
 
 	test("a case listing a plugin that does not declare the host is skipped with the reason", () => {
-		expect(skipReason(join(evals, "needs-a-claude-plugin"), "codex")).toBe(
+		expect(skipReason(join(evals, "needs-a-claude-plugin"), "codex", "fixture-router")).toBe(
 			"needs claude-only, which does not declare codex"
 		);
-		expect(skipReason(join(evals, "uses-a-helper"), "codex")).toBeUndefined();
+		expect(skipReason(join(evals, "uses-a-helper"), "codex", "fixture-router")).toBeUndefined();
+	});
+
+	test("the skip reason passes over the case's copy of the skill under test", () => {
+		const caseDir = join(ROOT, "skills", "sluice", "evals", "main-hunts-a-checkable-claim");
+		expect(skipReason(caseDir, "codex", "sluice")).toBe("needs bug-hunter, which does not declare codex");
 	});
 });
 
 describe("the runner", () => {
 	function dryRun(
 		env: Record<string, string> = {},
-		prepare: { skill?: (dir: string) => void; home?: (dir: string) => void } = {}
+		prepare: { skill?: (dir: string) => void; home?: (dir: string) => void } = {},
+		args: string[] = []
 	) {
 		const skill = join(temp("eval-host-skill-"), "fixture-router");
 		cpSync(SKILL, skill, { recursive: true });
@@ -246,7 +252,7 @@ describe("the runner", () => {
 		const home = temp("eval-host-home-");
 		prepare.home?.(home);
 		const proc = Bun.spawnSync({
-			cmd: ["bun", "run", RUNNER, "--host", "codex", "--skill", skill],
+			cmd: ["bun", "run", RUNNER, "--host", "codex", "--skill", skill, ...args],
 			cwd: ROOT,
 			env: {
 				PATH: `${join(FIXTURES, "stub")}:${process.env.PATH ?? ""}`,
@@ -351,7 +357,15 @@ describe("the runner", () => {
 		expect(run.out).toContain("writes-the-notes run 1/1: failed, hooks did not fire: codex rejected --dangerously-bypass-hook-trust");
 	});
 
-	test("runs that never name their model write no result file and exit 1", () => {
+	test("runs that never name their model are written under the --model given", () => {
+		const run = dryRun({ STUB_CODEX_REJECT_TRUST_FLAG: "1" }, {}, ["--model", "gpt-given"]);
+		expect(run.code).toBe(0);
+		expect(run.files[0]).toStartWith("host-codex-gpt-given-");
+		expect(run.result.model).toBe("gpt-given");
+		expect(run.result.cases["writes-the-notes"].runs[0].error).toStartWith("hooks did not fire");
+	});
+
+	test("runs that never name their model, with no --model, write no result file and exit 1", () => {
 		const run = dryRun({ STUB_CODEX_REJECT_TRUST_FLAG: "1" });
 		expect(run.code).toBe(1);
 		expect(run.out).toContain("no run named its model");

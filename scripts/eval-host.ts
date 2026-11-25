@@ -456,9 +456,11 @@ function isCase(dir: string): boolean {
 }
 
 /** Why the case cannot run on the host, or undefined when it can. */
-export function skipReason(caseDir: string, host: Host): string | undefined {
+export function skipReason(caseDir: string, host: Host, skillName: string): string | undefined {
 	for (const plugin of readCaseFile(caseDir).plugins ?? []) {
 		const manifest = readManifest(join(caseDir, plugin));
+		// The case's copy of the skill under test is not what gets installed (see prepareCase).
+		if (manifest.name === skillName) continue;
 		if (!manifest.tools.includes(host)) return `needs ${manifest.name}, which does not declare ${host}`;
 	}
 	return undefined;
@@ -637,7 +639,7 @@ async function main(argv: string[]): Promise<number> {
 	const results: Record<string, { passRate: number; runs: RunResult[] }> = {};
 	const skipped: Record<string, string> = {};
 	for (const name of cases) {
-		const reason = skipReason(join(evals, name), opts.host);
+		const reason = skipReason(join(evals, name), opts.host, manifest.name);
 		if (reason !== undefined) {
 			console.log(`${name}: skipped, ${reason}`);
 			skipped[name] = reason;
@@ -652,13 +654,14 @@ async function main(argv: string[]): Promise<number> {
 		results[name] = { passRate: runs.reduce((sum, r) => sum + r.score, 0) / runs.length, runs };
 	}
 
-	// The model is the one the transcript names, which is the host's own default
-	// when --model is not given.
-	const model = Object.values(results)
-		.flatMap((c) => c.runs)
-		.find((r) => r.model !== undefined)?.model;
+	// The transcript names the model that actually ran, the host's own default
+	// included; --model stands in only when no run got as far as a transcript.
+	const model =
+		Object.values(results)
+			.flatMap((c) => c.runs)
+			.find((r) => r.model !== undefined)?.model ?? opts.model;
 	if (model === undefined) {
-		console.error("eval-host: no run named its model, so no result file was written");
+		console.error("eval-host: no run named its model and no --model was given, so no result file was written");
 		return 1;
 	}
 	const file = join(
