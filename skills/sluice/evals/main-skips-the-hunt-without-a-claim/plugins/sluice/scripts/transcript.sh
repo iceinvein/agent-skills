@@ -158,19 +158,28 @@ if [ ! -r "$ARG" ] || [ -d "$ARG" ]; then
 	exit 1
 fi
 
-# A host may still be appending its last line when a hook reads the file, so a
-# line that is not JSON yet is dropped rather than failing everything before it.
+# A host may still be appending its last line when a hook reads the file, so
+# that line alone may be cut short, and is dropped. An invalid line anywhere
+# else is a file this mapping does not know, and fails rather than leaving
+# counts quietly short.
 parsed() {
-	jq -cR 'fromjson? // empty' "$ARG" 2>/dev/null
+	jq -cRs '[ split("\n")[] | select(test("\\S")) ] | (length - 1) as $last
+		| to_entries[] | .key as $i
+		| .value | try fromjson catch (if $i == $last then empty else error("not JSON") end)' "$ARG" 2>/dev/null
+}
+
+LINES="$(parsed)" || {
+	err "transcript format not recognised for $HOST: a line before the last is not JSON in $ARG"
+	exit 1
 }
 
 if [ "$MODE" = "agents" ]; then
 	case "$HOST" in
 		codex)
 			ids="$(jq -r 'select(.type == "event_msg" and .payload.item.type == "SubAgentActivity"
-				and .payload.item.kind == "started") | .payload.item.agent_thread_id' < <(parsed) 2>/dev/null)" ;;
+				and .payload.item.kind == "started") | .payload.item.agent_thread_id' <<<"$LINES" 2>/dev/null)" ;;
 		antigravity)
-			ids="$(jq -rs "$AGY_SUBAGENTS"' | .[]' < <(parsed) 2>/dev/null)" ;;
+			ids="$(jq -rs "$AGY_SUBAGENTS"' | .[]' <<<"$LINES" 2>/dev/null)" ;;
 	esac
 	# An agent whose transcript is gone is reported on stderr and skipped: the
 	# ones still on disk are worth listing, and the caller sees which one was missed.
@@ -187,7 +196,7 @@ case "$HOST" in
 	antigravity) program="$AGY_JQ" ;;
 esac
 
-out="$(parsed | jq -cs "$program" 2>/dev/null)"
+out="$(jq -cs "$program" <<<"$LINES" 2>/dev/null)"
 
 # Codex calls its rollout format unstable, so a file that yields nothing is a
 # format the mapping no longer knows, and a ledger of zeros would read as a run

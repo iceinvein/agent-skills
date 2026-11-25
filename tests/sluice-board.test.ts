@@ -517,4 +517,15 @@ describe("board.sh across hosts", () => {
 		const state = JSON.parse(proc.stdout.toString());
 		expect(state.sessions.map((s: { session: string }) => s.session).sort()).toEqual(["agy-1", "codex-1"]);
 	});
+
+	test("two hosts whose roots are one directory list its sessions once", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		rawSession(join(home, ".claude", "sluice", "board"), "shared-1", {});
+		const base: Record<string, string> = {};
+		for (const [k, v] of Object.entries(process.env)) if (v !== undefined) base[k] = v;
+		for (const k of ["CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CODEX_THREAD_ID", "CODEX_HOME", "ANTIGRAVITY_CONVERSATION_ID", "SLUICE_HOST", "SLUICE_BOARD_DIR"]) delete base[k];
+		const proc = Bun.spawnSync({ cmd: ["bash", BOARD, "--json"], env: { ...base, HOME: home, CODEX_HOME: join(home, ".claude") }, timeout: 5000 });
+		expect(proc.exitCode).toBe(0);
+		expect(JSON.parse(proc.stdout.toString()).sessions.map((s: { session: string }) => s.session)).toEqual(["shared-1"]);
+	});
 });

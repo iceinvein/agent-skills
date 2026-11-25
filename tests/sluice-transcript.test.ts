@@ -78,6 +78,24 @@ describe("transcript.sh", () => {
 			expect(translate("codex", f)).toEqual(translate("codex", CODEX));
 		});
 
+		test("an invalid line before the last exits 1 as a format not recognised", () => {
+			const lines = readFileSync(CODEX, "utf8").trimEnd().split("\n");
+			const f = fileOf([...lines.slice(0, 5), '{"timestamp":"2026-11-25T10:00:04.500Z","type":"event_m', ...lines.slice(5)]);
+			const r = run(["--host", "codex", f]);
+			expect(r.code).toBe(1);
+			expect(r.out).toBe("");
+			expect(r.err).toContain("transcript format not recognised for codex");
+		});
+
+		test("--agents fails on an invalid line before the last", () => {
+			const lines = readFileSync(CODEX, "utf8").trimEnd().split("\n");
+			const f = fileOf([...lines.slice(0, 5), "not json", ...lines.slice(5)]);
+			const r = run(["--host", "codex", "--agents", f]);
+			expect(r.code).toBe(1);
+			expect(r.out).toBe("");
+			expect(r.err).toContain("transcript format not recognised for codex");
+		});
+
 		test("a command not wrapped in a shell is its argv joined with spaces", () => {
 			const f = fileOf([
 				JSON.stringify({ timestamp: "2026-11-25T10:00:00.000Z", type: "event_msg", payload: { type: "item_completed", item: { type: "CommandExecution", id: "exec-1", command: ["git", "status", "--short"] } } }),

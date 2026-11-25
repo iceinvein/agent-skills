@@ -51,10 +51,18 @@ fi
 # Laid out as Claude lays a session out, <sid>.jsonl with its agents under
 # <sid>/subagents/, so everything below reads one shape whatever the host.
 if [ -z "$TRANSCRIPT" ] && [ "$HOST" != claude ]; then
+  # The id becomes a file name in the temp directory, so one that could climb
+  # out of it is refused rather than followed.
+  case "$sid" in
+    */* | .*) echo "run-stats: session id $sid is not a file name" >&2; exit 1 ;;
+  esac
   TRANSLATE="$(dirname "$0")/transcript.sh"
   source_path="$(bash "$TRANSLATE" --host "$HOST" --locate "$sid")" || exit 1
   WORK="$(mktemp -d)" || { echo "run-stats: could not create a temp directory" >&2; exit 1; }
   trap 'rm -rf "$WORK"' EXIT
+  # Bash skips the EXIT trap on a signal it has no trap for.
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   TRANSCRIPT="$WORK/$sid.jsonl"
   bash "$TRANSLATE" --host "$HOST" "$source_path" >"$TRANSCRIPT" || exit 1
   agents="$(bash "$TRANSLATE" --host "$HOST" --agents "$source_path")" || exit 1

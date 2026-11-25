@@ -92,6 +92,23 @@ paint() { # <sgr> <text>
 	fi
 }
 
+# Two hosts can resolve to one directory (CODEX_HOME set to Claude's config
+# dir, say), and reading it twice would list each of its sessions twice. A root
+# not created yet has no real path, and is kept as written.
+UNIQUE=()
+REALS=()
+for root in "${ROOTS[@]+"${ROOTS[@]}"}"; do
+	real="$(cd "$root" 2>/dev/null && pwd -P)" || real="$root"
+	seen=0
+	for r in "${REALS[@]+"${REALS[@]}"}"; do
+		[ "$r" = "$real" ] && seen=1
+	done
+	[ "$seen" = 1 ] && continue
+	REALS+=("$real")
+	UNIQUE+=("$root")
+done
+ROOTS=("${UNIQUE[@]+"${UNIQUE[@]}"}")
+
 # The board polls for hours while runs close and sessions are pruned under it,
 # so each file is read into a variable first and skipped when that read fails,
 # and jq gets contents rather than paths that may be gone by the time it opens

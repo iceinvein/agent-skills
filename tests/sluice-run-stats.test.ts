@@ -1178,4 +1178,11 @@ describe("run-stats: the session on another host", () => {
 		expect(out).toBe("");
 		expect(err).toContain("transcript format not recognised for codex");
 	});
+
+	test("a session id that would climb out of the temp directory is refused", async () => {
+		const { code, out, err } = await runAs({ HOME: mkdtempSync(join(tmpdir(), "sluice-home-")), CODEX_THREAD_ID: "../escape" });
+		expect(code).toBe(1);
+		expect(out).toBe("");
+		expect(err).toContain("session id ../escape is not a file name");
+	});
 });
