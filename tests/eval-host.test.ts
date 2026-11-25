@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codexHookArgs, gradeCase, installLocal, readRun, removeLocal } from "../scripts/eval-host";
+import { codexHookArgs, gradeCase, installLocal, prepareCase, readRun, removeLocal, skipReason } from "../scripts/eval-host";
 
 const ROOT = join(import.meta.dir, "..");
 const RUNNER = join(ROOT, "scripts", "eval-host.ts");
@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe("readRun", () => {
 	test("a codex run that cat's the skill's SKILL.md gains a Skill call just before that read", async () => {
-		const run = await readRun("codex", join(FIXTURES, "codex-rollout.jsonl"), "fixture-router", "/work/demo");
+		const run = await readRun("codex", join(FIXTURES, "codex-rollout.jsonl"), "/work/demo");
 		expect(run.toolCalls).toEqual([
 			{ name: "Skill", input: { skill: "fixture-router" } },
 			{ name: "Bash", input: { command: "cat /work/demo/.agents/skills/fixture-router/SKILL.md" } },
@@ -31,13 +31,19 @@ describe("readRun", () => {
 		]);
 	});
 
-	test("a codex run that reads another skill's SKILL.md gains no Skill call", async () => {
-		const run = await readRun("codex", join(FIXTURES, "codex-reads-another-skill.jsonl"), "fixture-router", "/work/demo");
-		expect(run.toolCalls.map((c) => c.name)).toEqual(["Bash", "Write"]);
+	test("a codex run that reads another skill's SKILL.md gains a Skill call naming that skill", async () => {
+		const run = await readRun("codex", join(FIXTURES, "codex-reads-another-skill.jsonl"), "/work/demo");
+		expect(run.toolCalls[0]).toEqual({ name: "Skill", input: { skill: "fixture-router-notes" } });
+	});
+
+	test("a codex Bash call that reads no SKILL.md gains no Skill call", async () => {
+		const path = join(import.meta.dir, "fixtures", "sluice-transcript", "codex-rollout.jsonl");
+		const run = await readRun("codex", path, "/work/demo");
+		expect(run.toolCalls.some((c) => c.name === "Skill")).toBe(false);
 	});
 
 	test("an antigravity run whose read_file opens the skill's SKILL.md gains a Skill call in the read's place", async () => {
-		const run = await readRun("antigravity", join(FIXTURES, "agy-transcript.jsonl"), "fixture-router", "/work/demo");
+		const run = await readRun("antigravity", join(FIXTURES, "agy-transcript.jsonl"), "/work/demo");
 		expect(run.toolCalls).toEqual([
 			{ name: "Bash", input: { command: "ls" } },
 			{ name: "Skill", input: { skill: "fixture-router" } },
@@ -47,12 +53,12 @@ describe("readRun", () => {
 
 	test("an antigravity run that never reads SKILL.md gains no Skill call", async () => {
 		const path = join(import.meta.dir, "fixtures", "sluice-transcript", "agy-transcript.jsonl");
-		const run = await readRun("antigravity", path, "sluice", "/work/demo");
+		const run = await readRun("antigravity", path, "/work/demo");
 		expect(run.toolCalls.map((c) => c.name)).toEqual(["Bash", "Write", "Edit", "Agent"]);
 	});
 
 	test("the last message is the run's last assistant text", async () => {
-		const run = await readRun("codex", join(FIXTURES, "codex-rollout.jsonl"), "fixture-router", "/work/demo");
+		const run = await readRun("codex", join(FIXTURES, "codex-rollout.jsonl"), "/work/demo");
 		expect(run.lastMessage).toBe("Wrote notes.md: the change takes the fast lane.");
 	});
 });
@@ -202,11 +208,43 @@ describe("gradeCase", () => {
 	});
 });
 
+describe("case preparation", () => {
+	const evals = join(SKILL, "evals");
+
+	test("a case with no case.yaml runs in a git repository the runner made", async () => {
+		const workdir = temp("eval-host-prepare-");
+		await prepareCase(SKILL, join(evals, "answers-without-a-scaffold"), workdir, "codex");
+		const head = Bun.spawnSync({ cmd: ["git", "-C", workdir, "rev-parse", "--show-toplevel"] });
+		expect(head.exitCode).toBe(0);
+		expect(existsSync(join(workdir, ".agents/skills/fixture-router/SKILL.md"))).toBe(true);
+	});
+
+	test("a plugin the case lists is installed beside the skill when it declares the host", async () => {
+		const workdir = temp("eval-host-prepare-");
+		await prepareCase(SKILL, join(evals, "uses-a-helper"), workdir, "codex");
+		expect(readFileSync(join(workdir, ".agents/skills/helper/SKILL.md"), "utf8")).toBe(
+			readFileSync(join(evals, "uses-a-helper/plugins/helper/SKILL.md"), "utf8")
+		);
+	});
+
+	test("a case listing a plugin that does not declare the host is skipped with the reason", () => {
+		expect(skipReason(join(evals, "needs-a-claude-plugin"), "codex")).toBe(
+			"needs claude-only, which does not declare codex"
+		);
+		expect(skipReason(join(evals, "uses-a-helper"), "codex")).toBeUndefined();
+	});
+});
+
 describe("the runner", () => {
-	function dryRun(env: Record<string, string> = {}) {
+	function dryRun(
+		env: Record<string, string> = {},
+		prepare: { skill?: (dir: string) => void; home?: (dir: string) => void } = {}
+	) {
 		const skill = join(temp("eval-host-skill-"), "fixture-router");
 		cpSync(SKILL, skill, { recursive: true });
+		prepare.skill?.(skill);
 		const home = temp("eval-host-home-");
+		prepare.home?.(home);
 		const proc = Bun.spawnSync({
 			cmd: ["bun", "run", RUNNER, "--host", "codex", "--skill", skill],
 			cwd: ROOT,
@@ -221,6 +259,7 @@ describe("the runner", () => {
 		const results = join(skill, "evals", "results");
 		const files = existsSync(results) ? readdirSync(results) : [];
 		return {
+			home,
 			code: proc.exitCode,
 			out: proc.stdout.toString() + proc.stderr.toString(),
 			files,
@@ -248,20 +287,75 @@ describe("the runner", () => {
 		expect(notes.passRate).toBe(0.8);
 	});
 
+	test("a case with no case.yaml is run and graded", () => {
+		const run = dryRun();
+		const only = run.result.cases["answers-without-a-scaffold"].runs[0];
+		expect(only.error).toBeUndefined();
+		expect(only.graders).toEqual([
+			{ grader: "notes-written", pass: true, weight: 1 },
+			{ grader: "router-fired", pass: true, weight: 1 },
+		]);
+	});
+
+	test("a case needing a plugin the host cannot install is listed as skipped, outside the pass rates", () => {
+		const run = dryRun();
+		expect(run.result.skipped).toEqual({
+			"needs-a-claude-plugin": "needs claude-only, which does not declare codex",
+		});
+		expect(Object.keys(run.result.cases)).not.toContain("needs-a-claude-plugin");
+	});
+
+	test("sluice's own SessionStart hook stamps the session the runner then grades", () => {
+		const scripts = join(ROOT, "skills", "sluice", "scripts");
+		const run = dryRun({}, {
+			skill: (dir) => {
+				for (const script of ["session-start.sh", "host.sh", "tree-snapshot.sh"]) {
+					cpSync(join(scripts, script), join(dir, "scripts", script));
+				}
+			},
+		});
+		expect(existsSync(join(run.home, ".codex/sluice/stamps/01b0c0de-0000-7000-8000-00000000e7a1"))).toBe(true);
+		expect(run.result.cases["writes-the-notes"].runs[0].error).toBeUndefined();
+		expect(run.result.cases["answers-without-a-scaffold"].runs[0].error).toBeUndefined();
+	});
+
+	test("a skill already installed in the user's codex skills refuses to start", () => {
+		const run = dryRun({}, { home: (home) => mkdirSync(join(home, ".agents/skills/fixture-router"), { recursive: true }) });
+		expect(run.code).toBe(1);
+		expect(run.out).toContain("fixture-router is installed globally for codex");
+		expect(run.files).toHaveLength(0);
+	});
+
+	test("a skill's hook in the user's codex hooks file refuses to start", () => {
+		const run = dryRun({}, {
+			home: (home) => {
+				mkdirSync(join(home, ".codex"), { recursive: true });
+				const command = `bash '${home}/.agents/skills/fixture-router/scripts/session-start.sh' --host codex`;
+				writeFileSync(
+					join(home, ".codex/hooks.json"),
+					JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command }] }] } })
+				);
+			},
+		});
+		expect(run.code).toBe(1);
+		expect(run.out).toContain("fixture-router is installed globally for codex");
+	});
+
 	test("a run whose SessionStart hook left no stamp fails as hooks did not fire", () => {
 		const run = dryRun({ STUB_CODEX_NO_HOOKS: "1" });
-		expect(run.code).toBe(0);
-		const only = run.result.cases["writes-the-notes"].runs[0];
-		expect(only.error).toBe("hooks did not fire");
-		expect(only.score).toBe(0);
+		expect(run.out).toContain("writes-the-notes run 1/1: failed, hooks did not fire\n");
 	});
 
 	test("a codex that rejects the hook trust flag fails the run as hooks did not fire", () => {
 		const run = dryRun({ STUB_CODEX_REJECT_TRUST_FLAG: "1" });
-		expect(run.code).toBe(0);
-		const only = run.result.cases["writes-the-notes"].runs[0];
-		expect(only.error).toStartWith("hooks did not fire: codex rejected --dangerously-bypass-hook-trust");
-		expect(only.score).toBe(0);
+		expect(run.out).toContain("writes-the-notes run 1/1: failed, hooks did not fire: codex rejected --dangerously-bypass-hook-trust");
+	});
+
+	test("runs that never name their model write no result file and exit 1", () => {
+		const run = dryRun({ STUB_CODEX_REJECT_TRUST_FLAG: "1" });
+		expect(run.code).toBe(1);
+		expect(run.out).toContain("no run named its model");
+		expect(run.files).toHaveLength(0);
 	});
 
 	test("--help prints the usage", () => {

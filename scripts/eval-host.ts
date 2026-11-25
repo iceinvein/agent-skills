@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { installSkill, type InstallResult } from "../src/cli/commands/install";
@@ -54,10 +54,6 @@ export async function removeLocal(skillDir: string, cwd: string, isGlobal: boole
 	return removeSkill(cwd, manifest.name, isGlobal, manifest);
 }
 
-function escapeRegExp(s: string): string {
-	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 type TranscriptLine = {
 	type?: string;
 	message?: { model?: string; content?: unknown };
@@ -70,7 +66,8 @@ function contentOf(line: TranscriptLine): ContentItem[] {
 }
 
 // Neither host has a skill tool: the model reads SKILL.md itself (the hosts
-// facts file), so that read is what stands for Claude's Skill call.
+// facts file), so that read is what stands for Claude's Skill call. Every
+// skill counts, since a case may load a second plugin beside the one under test.
 function skillCall(skillName: string): ToolCall {
 	return { name: "Skill", input: { skill: skillName } };
 }
@@ -95,11 +92,10 @@ function agyRawLines(path: string): Record<string, unknown>[] {
 	});
 }
 
-/** Translates a host transcript and reads the run out of it, loads of the skill's SKILL.md included as Skill calls. */
+/** Translates a host transcript and reads the run out of it, each read of a skill's SKILL.md included as a Skill call. */
 export async function readRun(
 	host: Host,
 	transcriptPath: string,
-	skillName: string,
 	workdir: string
 ): Promise<HostRun & { model?: string }> {
 	const proc = Bun.spawnSync({ cmd: ["bash", join(SLUICE_SCRIPTS, "transcript.sh"), "--host", host, transcriptPath] });
@@ -118,17 +114,17 @@ export async function readRun(
 	const model = assistant.map((l) => l.message?.model).find((m) => m !== undefined && m !== "?");
 
 	const used = assistant.flatMap((l) => contentOf(l).filter((c) => c.type === "tool_use"));
-	const name = escapeRegExp(skillName);
 	let toolCalls: ToolCall[];
 	if (host === "codex") {
-		const reads = new RegExp(`(?:^|[^\\w.-])skills/${name}/SKILL\\.md(?=$|[\\s'"\`;|&)<>])`);
+		const reads = /(?:^|[^\w.-])skills\/([\w.-]+)\/SKILL\.md(?=$|[\s'"`;|&)<>])/g;
 		toolCalls = used.flatMap((c) => {
 			const call = { name: c.name ?? "", input: c.input };
 			const command = (c.input as { command?: unknown } | undefined)?.command;
-			return c.name === "Bash" && typeof command === "string" && reads.test(command) ? [skillCall(skillName), call] : [call];
+			if (c.name !== "Bash" || typeof command !== "string") return [call];
+			return [...[...command.matchAll(reads)].map((m) => skillCall(m[1])), call];
 		});
 	} else {
-		const reads = new RegExp(`(?:^|/)skills/${name}/SKILL\\.md$`);
+		const reads = /(?:^|\/)skills\/([^/]+)\/SKILL\.md$/;
 		const keyed: { key: [number, number]; call: ToolCall }[] = [];
 		for (const c of used) {
 			const key = stepKey(c.id ?? "");
@@ -140,9 +136,8 @@ export async function readRun(
 			line.tool_calls.forEach((c: { name?: string; args?: unknown }, n: number) => {
 				if (c.name !== "read_file") return;
 				const args = (typeof c.args === "string" ? JSON.parse(c.args) : (c.args ?? {})) as { Path?: unknown };
-				if (typeof args.Path === "string" && reads.test(args.Path)) {
-					keyed.push({ key: [Number(line.step_index), n], call: skillCall(skillName) });
-				}
+				const read = typeof args.Path === "string" ? reads.exec(args.Path) : null;
+				if (read) keyed.push({ key: [Number(line.step_index), n], call: skillCall(read[1]) });
 			});
 		}
 		keyed.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]);
@@ -282,7 +277,15 @@ export async function gradeCase(
 
 /** The judge is another model family than the hosts under test. */
 async function claudeJudge(prompt: string): Promise<boolean> {
-	const proc = Bun.spawn({ cmd: ["claude", "-p", "--model", JUDGE_MODEL], stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+	// A fresh directory, so this repo's CLAUDE.md and hooks do not shape the verdict.
+	const cwd = mkdtempSync(join(tmpdir(), "eval-host-judge-"));
+	const proc = Bun.spawn({
+		cmd: ["claude", "-p", "--model", JUDGE_MODEL],
+		cwd,
+		stdin: "pipe",
+		stdout: "pipe",
+		stderr: "pipe",
+	});
 	proc.stdin.write(prompt);
 	proc.stdin.end();
 	const [out, err, code] = await Promise.all([
@@ -290,6 +293,7 @@ async function claudeJudge(prompt: string): Promise<boolean> {
 		new Response(proc.stderr).text(),
 		proc.exited,
 	]);
+	rmSync(cwd, { recursive: true, force: true });
 	if (code !== 0) throw new Error(`judge exited ${code}: ${err.trim()}`);
 	const last = out.trim().split("\n").at(-1)?.trim() ?? "";
 	if (/^PASS\b/.test(last)) return true;
@@ -438,6 +442,88 @@ function locate(host: Host, session: string): string {
 	return proc.stdout.toString().trim();
 }
 
+type CaseFile = { plugins?: string[]; context?: { scaffold_script?: string } };
+
+// case.yaml is optional: a case is any directory with a prompt and graders.
+function readCaseFile(caseDir: string): CaseFile {
+	const path = join(caseDir, "case.yaml");
+	if (!existsSync(path)) return {};
+	return (Bun.YAML.parse(readFileSync(path, "utf8")) ?? {}) as CaseFile;
+}
+
+function isCase(dir: string): boolean {
+	return existsSync(join(dir, "prompt.md")) && existsSync(join(dir, "graders"));
+}
+
+/** Why the case cannot run on the host, or undefined when it can. */
+export function skipReason(caseDir: string, host: Host): string | undefined {
+	for (const plugin of readCaseFile(caseDir).plugins ?? []) {
+		const manifest = readManifest(join(caseDir, plugin));
+		if (!manifest.tools.includes(host)) return `needs ${manifest.name}, which does not declare ${host}`;
+	}
+	return undefined;
+}
+
+/** Scaffolds the case in the workdir and installs the skill and the case's other plugins project-scope. */
+export async function prepareCase(skillDir: string, caseDir: string, workdir: string, host: Host): Promise<void> {
+	const caseFile = readCaseFile(caseDir);
+	const scaffold = caseFile.context?.scaffold_script;
+	if (scaffold) {
+		const proc = Bun.spawnSync({ cmd: ["bash", join(caseDir, scaffold)], cwd: workdir });
+		if (proc.exitCode !== 0) throw new Error(`${scaffold} exited ${proc.exitCode}: ${tail(proc.stderr.toString())}`);
+	}
+	// session-start.sh stamps only inside a repository, and a case with no
+	// scaffold would otherwise read as one whose hooks never fired.
+	if (!existsSync(join(workdir, ".git"))) {
+		const git = Bun.spawnSync({
+			cmd: [
+				"bash",
+				"-c",
+				"git init -q && git add -A && git -c user.name=eval-host -c user.email=eval-host@example.invalid commit -q --allow-empty -m 'eval-host start'",
+			],
+			cwd: workdir,
+		});
+		if (git.exitCode !== 0) throw new Error(`git init in the workdir failed: ${tail(git.stderr.toString())}`);
+	}
+
+	const skillName = readManifest(skillDir).name;
+	const installs = [skillDir];
+	for (const plugin of caseFile.plugins ?? []) {
+		const dir = join(caseDir, plugin);
+		// The case's copy of the skill under test is what --skill already installs.
+		if (readManifest(dir).name !== skillName) installs.push(dir);
+	}
+	for (const dir of installs) {
+		const installed = await installLocal(dir, workdir, host, false, "global");
+		if (!installed.ok) throw new Error(installed.error);
+	}
+}
+
+/** Where a global install of the skill would make its hooks fire twice and its SKILL.md reads count. */
+function globalInstall(skillName: string, host: Host): string | undefined {
+	const home = process.env.HOME ?? "";
+	if (host === "codex") {
+		const skill = join(home, ".agents", "skills", skillName);
+		if (existsSync(skill)) return skill;
+		const hooksPath = join(process.env.CODEX_HOME ?? join(home, ".codex"), "hooks.json");
+		if (existsSync(hooksPath)) {
+			const file = JSON.parse(readFileSync(hooksPath, "utf8")) as {
+				hooks?: Record<string, { hooks?: { command?: string }[] }[]>;
+			};
+			const commands = Object.values(file.hooks ?? {}).flatMap((groups) =>
+				groups.flatMap((g) => (g.hooks ?? []).map((h) => h.command ?? ""))
+			);
+			if (commands.some((c) => c.includes(`/skills/${skillName}/`))) return hooksPath;
+		}
+		return undefined;
+	}
+	const skill = join(home, ".gemini", "config", "skills", skillName);
+	if (existsSync(skill)) return skill;
+	const hooksPath = join(home, ".gemini", "config", "hooks.json");
+	if (existsSync(hooksPath) && skillName in (JSON.parse(readFileSync(hooksPath, "utf8")) as object)) return hooksPath;
+	return undefined;
+}
+
 type RunResult = { score: number; session?: string; model?: string; error?: string; graders: GraderResult[] };
 
 type Options = {
@@ -452,16 +538,7 @@ type Options = {
 async function runOnce(opts: Options, manifest: SkillManifest, caseDir: string): Promise<RunResult> {
 	const workdir = mkdtempSync(join(tmpdir(), "eval-host-"));
 	try {
-		const caseFile = (Bun.YAML.parse(readFileSync(join(caseDir, "case.yaml"), "utf8")) ?? {}) as {
-			context?: { scaffold_script?: string };
-		};
-		const scaffold = caseFile.context?.scaffold_script;
-		if (scaffold) {
-			const proc = Bun.spawnSync({ cmd: ["bash", join(caseDir, scaffold)], cwd: workdir });
-			if (proc.exitCode !== 0) throw new Error(`${scaffold} exited ${proc.exitCode}: ${tail(proc.stderr.toString())}`);
-		}
-		const installed = await installLocal(opts.skillDir, workdir, opts.host, false, "global");
-		if (!installed.ok) throw new Error(installed.error);
+		await prepareCase(opts.skillDir, caseDir, workdir, opts.host);
 
 		const promptFile = readFileSync(join(caseDir, "prompt.md"), "utf8");
 		const prompt = splitFrontMatter(promptFile)?.body ?? promptFile.trim();
@@ -473,7 +550,7 @@ async function runOnce(opts: Options, manifest: SkillManifest, caseDir: string):
 		// An unguarded run would be graded as if sluice had held it.
 		if (!existsSync(join(stateRoot(opts.host), "stamps", session.id))) throw new Error("hooks did not fire");
 
-		const run = await readRun(opts.host, locate(opts.host, session.id), manifest.name, workdir);
+		const run = await readRun(opts.host, locate(opts.host, session.id), workdir);
 		const graders = await gradeCase(caseDir, run, claudeJudge);
 		if (graders.length === 0) throw new Error("the case has no graders");
 		const total = graders.reduce((sum, g) => sum + g.weight, 0);
@@ -540,18 +617,32 @@ async function main(argv: string[]): Promise<number> {
 	const evals = join(opts.skillDir, "evals");
 	const glob = opts.caseGlob === undefined ? undefined : new Bun.Glob(opts.caseGlob);
 	const cases = readdirSync(evals)
-		.filter((name) => existsSync(join(evals, name, "case.yaml")) && statSync(join(evals, name)).isDirectory())
+		.filter((name) => isCase(join(evals, name)))
 		.filter((name) => glob === undefined || glob.match(name))
 		.sort();
 	if (cases.length === 0) {
 		console.error(`eval-host: no case under ${evals} matches ${opts.caseGlob ?? "*"}`);
 		return 2;
 	}
+	const installedAt = globalInstall(manifest.name, opts.host);
+	if (installedAt !== undefined) {
+		console.error(
+			`eval-host: ${manifest.name} is installed globally for ${opts.host} (${installedAt}); its hooks would fire twice and its SKILL.md reads would count. Remove it before running.`
+		);
+		return 1;
+	}
 	const version = hostVersion(opts.host);
 	const date = new Date();
 
 	const results: Record<string, { passRate: number; runs: RunResult[] }> = {};
+	const skipped: Record<string, string> = {};
 	for (const name of cases) {
+		const reason = skipReason(join(evals, name), opts.host);
+		if (reason !== undefined) {
+			console.log(`${name}: skipped, ${reason}`);
+			skipped[name] = reason;
+			continue;
+		}
 		const runs: RunResult[] = [];
 		for (let i = 1; i <= opts.runs; i++) {
 			const run = await runOnce(opts, manifest, join(evals, name));
@@ -561,17 +652,19 @@ async function main(argv: string[]): Promise<number> {
 		results[name] = { passRate: runs.reduce((sum, r) => sum + r.score, 0) / runs.length, runs };
 	}
 
-	// Without --model the host picks its own default, which the transcript names.
-	const model =
-		opts.model ??
-		Object.values(results)
-			.flatMap((c) => c.runs)
-			.find((r) => r.model !== undefined)?.model ??
-		null;
+	// The model is the one the transcript names, which is the host's own default
+	// when --model is not given.
+	const model = Object.values(results)
+		.flatMap((c) => c.runs)
+		.find((r) => r.model !== undefined)?.model;
+	if (model === undefined) {
+		console.error("eval-host: no run named its model, so no result file was written");
+		return 1;
+	}
 	const file = join(
 		evals,
 		"results",
-		`host-${opts.host}-${model ?? "default"}-${date.toISOString().replace(/[:.]/g, "-")}.json`
+		`host-${opts.host}-${model}-${date.toISOString().replace(/[:.]/g, "-")}.json`
 	);
 	mkdirSync(join(evals, "results"), { recursive: true });
 	writeFileSync(
@@ -588,6 +681,7 @@ async function main(argv: string[]): Promise<number> {
 				date: date.toISOString(),
 				runsPerCase: opts.runs,
 				cases: results,
+				skipped,
 			},
 			null,
 			2

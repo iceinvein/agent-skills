@@ -36,7 +36,7 @@ function fire(event: string, payload: object) {
 
 await Bun.stdin.text();
 if (!process.env.STUB_CODEX_NO_HOOKS) {
-	fire("SessionStart", { session_id: session, cwd, hook_event_name: "SessionStart", source: "startup" });
+	fire("SessionStart", { session_id: session, cwd, hook_event_name: "SessionStart", model: "gpt-test", source: "startup" });
 }
 console.log(JSON.stringify({ type: "thread.started", thread_id: session }));
 
