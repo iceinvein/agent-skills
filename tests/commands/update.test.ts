@@ -3,7 +3,7 @@ import { test, expect, beforeEach, afterEach, mock } from "bun:test";
 import { updateSkill, updateAllSkills } from "../../src/cli/commands/update";
 import { installSkill } from "../../src/cli/commands/install";
 import { readLockfile } from "../../src/cli/lockfile";
-import { mkdirSync, rmSync, readFileSync } from "node:fs";
+import { mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SkillManifest } from "../../src/cli/types";
 
@@ -29,7 +29,7 @@ test("updateSkill re-installs with latest content", async () => {
     files: { prompt: "SKILL.md" },
     install: { claude: { prompt: ".claude/skills/design-review/SKILL.md" } },
   };
-  await installSkill(TMP, manifest, new Map([["SKILL.md", "# V1"]]), ["claude"]);
+  await installSkill(TMP, manifest, new Map([["SKILL.md", "# V1"]]), ["claude"], undefined, false);
 
   // Mock fetch to return v2
   const v2Manifest = { ...manifest, version: "2.0.0" };
@@ -80,8 +80,8 @@ test("updateAllSkills updates all installed skills", async () => {
     files: { prompt: "SKILL.md" },
     install: { claude: { prompt: ".claude/skills/skill-b/SKILL.md" } },
   };
-  await installSkill(TMP, manifest1, new Map([["SKILL.md", "# A v1"]]), ["claude"]);
-  await installSkill(TMP, manifest2, new Map([["SKILL.md", "# B v1"]]), ["claude"]);
+  await installSkill(TMP, manifest1, new Map([["SKILL.md", "# A v1"]]), ["claude"], undefined, false);
+  await installSkill(TMP, manifest2, new Map([["SKILL.md", "# B v1"]]), ["claude"], undefined, false);
 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = mock(async (url: string) => {
@@ -137,7 +137,46 @@ test("lockfile persists activation through install (baseline for update flow)", 
   };
   const files = new Map([["SKILL.md", "# Terse"]]);
 
-  await installSkill(TMP, manifest, files, ["claude"], "global");
+  await installSkill(TMP, manifest, files, ["claude"], "global", false);
   const lock = await readLockfile(TMP);
   expect(lock.skills["terse"].activation).toBe("global");
+});
+
+test("updateSkill of a global install rewrites the files under the global paths", async () => {
+  const manifest: SkillManifest = {
+    name: "x",
+    version: "1.0.0",
+    description: "x",
+    author: "iceinvein",
+    type: "prompt",
+    tools: ["claude"],
+    files: { prompt: "SKILL.md" },
+    install: {
+      claude: {
+        prompt: ".claude/skills/x/SKILL.md",
+        bundleRoot: ".claude/skills/x",
+        global: { prompt: ".alt/skills/x/SKILL.md", bundleRoot: ".alt/skills/x" },
+      },
+    },
+  };
+  await installSkill(TMP, manifest, new Map([["SKILL.md", "# V1"]]), ["claude"], undefined, true);
+
+  // updateSkill treats the home directory as the global scope, and Bun reads
+  // HOME once at startup, so the update runs in a child whose HOME is TMP.
+  const v2Manifest = { ...manifest, version: "2.0.0" };
+  const script = `
+    globalThis.fetch = async (url) =>
+      String(url).includes("skill.json")
+        ? new Response(${JSON.stringify(JSON.stringify(v2Manifest))}, { status: 200 })
+        : new Response("# V2", { status: 200 });
+    const { updateSkill } = await import(${JSON.stringify(join(import.meta.dir, "../../src/cli/commands/update"))});
+    const result = await updateSkill(${JSON.stringify(TMP)}, "x");
+    if (!result.ok) throw new Error(result.error);
+  `;
+  const child = Bun.spawnSync(["bun", "-e", script], { env: { ...process.env, HOME: TMP } });
+  expect(child.stderr.toString()).toBe("");
+  expect(child.exitCode).toBe(0);
+
+  expect(readFileSync(join(TMP, ".alt/skills/x/SKILL.md"), "utf-8")).toBe("# V2");
+  expect(existsSync(join(TMP, ".claude/skills/x"))).toBe(false);
 });

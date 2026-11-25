@@ -1,4 +1,5 @@
 // src/cli/commands/update.ts
+import { homedir } from "node:os";
 import { readLockfile } from "../lockfile";
 import { fetchSkillManifest, fetchAllSkillFiles } from "../github";
 import { removeSkill } from "./remove";
@@ -20,6 +21,7 @@ export async function updateSkill(cwd: string, skillName: string): Promise<Updat
   const oldVersion = entry.version;
   const tools = entry.tools;
   const activation = entry.activation;
+  const isGlobal = cwd === homedir();
 
   // Fetch latest manifest
   const manifestResult = await fetchSkillManifest(skillName);
@@ -34,10 +36,10 @@ export async function updateSkill(cwd: string, skillName: string): Promise<Updat
   }
 
   // Remove old installation
-  await removeSkill(cwd, skillName);
+  await removeSkill(cwd, skillName, isGlobal);
 
   // Re-install with latest
-  const installResult = await installSkill(cwd, manifestResult.manifest, filesResult, tools as ToolName[], activation);
+  const installResult = await installSkill(cwd, manifestResult.manifest, filesResult, tools as ToolName[], activation, isGlobal);
   if (!installResult.ok) {
     return { ok: false, error: installResult.error };
   }

@@ -33,10 +33,10 @@ const manifest: SkillManifest = {
 test("removeSkill deletes installed files and updates lockfile", async () => {
   // First install
   const files = new Map([["SKILL.md", "# Design Review"]]);
-  await installSkill(TMP, manifest, files, ["claude"]);
+  await installSkill(TMP, manifest, files, ["claude"], undefined, false);
 
   // Then remove
-  const result = await removeSkill(TMP, "design-review");
+  const result = await removeSkill(TMP, "design-review", false);
   expect(result.ok).toBe(true);
 
   expect(existsSync(join(TMP, ".claude/skills/design-review/SKILL.md"))).toBe(false);
@@ -82,7 +82,7 @@ test("removeSkill deletes bundled files, not just the prompt", async () => {
     ["references/finish.md", "# Finish"],
     ["scripts/run-stats.sh", "#!/usr/bin/env bash\necho hi\n"],
   ]);
-  await installSkill(TMP, bundleManifest, files, ["claude"]);
+  await installSkill(TMP, bundleManifest, files, ["claude"], undefined, false);
 
   // Everything landed, so the removal below is testing removal.
   for (const rel of files.keys()) {
@@ -91,7 +91,7 @@ test("removeSkill deletes bundled files, not just the prompt", async () => {
 
   const restoreFetch = mockManifestFetch(bundleManifest);
   try {
-    const result = await removeSkill(TMP, "sluice");
+    const result = await removeSkill(TMP, "sluice", false);
     expect(result.ok).toBe(true);
 
     for (const rel of files.keys()) {
@@ -105,7 +105,7 @@ test("removeSkill deletes bundled files, not just the prompt", async () => {
 });
 
 test("removeSkill returns error for skill not in lockfile", async () => {
-  const result = await removeSkill(TMP, "nonexistent");
+  const result = await removeSkill(TMP, "nonexistent", false);
   expect(result.ok).toBe(false);
   if (!result.ok) expect(result.error).toContain("not installed");
 });
@@ -136,7 +136,7 @@ const globalHookManifest: SkillManifest = {
 
 async function installWithUnrelatedSettings(): Promise<string> {
   const files = new Map([["SKILL.md", "# Terse"]]);
-  await installSkill(TMP, globalHookManifest, files, ["claude"], "global");
+  await installSkill(TMP, globalHookManifest, files, ["claude"], "global", false);
 
   const settingsPath = join(TMP, ".claude/settings.json");
   const settings = await Bun.file(settingsPath).json();
@@ -161,7 +161,7 @@ test("fallback remove path preserves settings.json while dropping the skill's ow
   const restoreFetch = mockManifestFetchFailure();
 
   try {
-    const result = await removeSkill(TMP, "terse");
+    const result = await removeSkill(TMP, "terse", false);
     expect(result.ok).toBe(true);
 
     // Never deleted outright.
@@ -190,12 +190,51 @@ test("fallback remove path still removes a skill-owned prompt file", async () =>
   const restoreFetch = mockManifestFetchFailure();
 
   try {
-    const result = await removeSkill(TMP, "terse");
+    const result = await removeSkill(TMP, "terse", false);
     expect(result.ok).toBe(true);
     expect(existsSync(join(TMP, ".claude/skills/terse/SKILL.md"))).toBe(false);
 
     const lock = await readLockfile(TMP);
     expect(lock.skills["terse"]).toBeUndefined();
+  } finally {
+    restoreFetch();
+  }
+});
+
+const globalPathsManifest: SkillManifest = {
+  name: "x",
+  version: "1.0.0",
+  description: "x",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["claude"],
+  files: { prompt: "SKILL.md" },
+  bundle: { include: ["scripts"] },
+  install: {
+    claude: {
+      prompt: ".claude/skills/x/SKILL.md",
+      bundleRoot: ".claude/skills/x",
+      postremove: "scripts/postremove.sh",
+      global: { prompt: ".alt/skills/x/SKILL.md", bundleRoot: ".alt/skills/x" },
+    },
+  },
+};
+
+test("removeSkill of a global install deletes the global bundle and runs its postremove", async () => {
+  // The script runs from the bundle root, so the marker lands in .alt/, outside the bundle the removal deletes.
+  const files = new Map([
+    ["SKILL.md", "# X"],
+    ["scripts/postremove.sh", "#!/usr/bin/env bash\ntouch ../../postremove-ran\n"],
+  ]);
+  await installSkill(TMP, globalPathsManifest, files, ["claude"], undefined, true);
+  expect(existsSync(join(TMP, ".alt/skills/x/scripts/postremove.sh"))).toBe(true);
+
+  const restoreFetch = mockManifestFetch(globalPathsManifest);
+  try {
+    const result = await removeSkill(TMP, "x", true);
+    expect(result.ok).toBe(true);
+    expect(existsSync(join(TMP, ".alt/skills/x"))).toBe(false);
+    expect(existsSync(join(TMP, ".alt/postremove-ran"))).toBe(true);
   } finally {
     restoreFetch();
   }
