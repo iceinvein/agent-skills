@@ -53,6 +53,15 @@ export function peerArgv(
   return { argv: [bin, '-p', prompt, ...(model ? ['--model', model] : [])], stdin: null }
 }
 
+export function killProviderGroup(pid: number): void {
+  try {
+    process.kill(-pid, 'SIGKILL')
+  } catch (err) {
+    // The group exiting on its own between the check and the kill is the goal reached.
+    if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err
+  }
+}
+
 export async function runPeer(
   runDir: string,
   batch: number | null,
@@ -93,25 +102,28 @@ export async function runPeer(
   const timedOut = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => resolve('timeout'), config.timeoutSec * 1000)
   })
-  // The detached group no longer receives the terminal's Ctrl-C, so an interrupt
-  // has to stop the provider by hand or it keeps running and spending tokens.
+  // The detached group no longer receives the terminal's Ctrl-C or hangup, so an
+  // interrupt has to stop the provider by hand or it keeps running and spending tokens.
   const pid = proc.pid
   const stopOnInterrupt = (code: number) => () => {
-    process.kill(-pid, 'SIGKILL')
+    killProviderGroup(pid)
     process.exit(code)
   }
   const onSigint = stopOnInterrupt(130)
   const onSigterm = stopOnInterrupt(143)
+  const onSighup = stopOnInterrupt(129)
   process.on('SIGINT', onSigint)
   process.on('SIGTERM', onSigterm)
+  process.on('SIGHUP', onSighup)
   const outcome = await Promise.race([proc.exited, timedOut])
   clearTimeout(timer)
   process.off('SIGINT', onSigint)
   process.off('SIGTERM', onSigterm)
+  process.off('SIGHUP', onSighup)
   if (outcome === 'timeout') {
     // A grandchild can hold the pipes open until it is reaped, so the pending
     // reads are abandoned rather than awaited.
-    process.kill(-proc.pid, 'SIGKILL')
+    killProviderGroup(proc.pid)
     await proc.exited
     return { ok: false, error: `timed out after ${config.timeoutSec}s` }
   }

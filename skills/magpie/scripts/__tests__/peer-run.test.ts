@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { peerArgv, peerConfigFromEnv, runPeer } from '../peer-run.ts'
+import { killProviderGroup, peerArgv, peerConfigFromEnv, runPeer } from '../peer-run.ts'
 
 const CLI = new URL('../../bin/magpie.ts', import.meta.url).pathname
 const P = 'review these findings'
@@ -17,10 +17,10 @@ async function fakeProvider(body: string): Promise<string> {
 }
 
 // A killed grandchild is reparented and reaped asynchronously, so for a moment it
-// can linger as a zombie; that counts as stopped, since it runs nothing.
+// can linger as exiting (E) or a zombie (Z); both count as stopped, since it runs nothing.
 function isRunning(pid: number): boolean {
   const stat = Bun.spawnSync(['ps', '-o', 'stat=', '-p', String(pid)]).stdout.toString().trim()
-  return stat !== '' && !stat.startsWith('Z')
+  return stat !== '' && !stat.startsWith('Z') && !stat.startsWith('E')
 }
 
 async function runDirWith(files: Record<string, string>): Promise<string> {
@@ -158,4 +158,30 @@ test('SIGTERM to peer-run kills the provider group and exits 143', async () => {
   proc.kill('SIGTERM')
   expect(await proc.exited).toBe(143)
   expect(isRunning(childPid)).toBe(false)
+})
+
+test('SIGHUP to peer-run kills the provider group and exits 129', async () => {
+  const pidFile = join(await mkdtemp(join(tmpdir(), 'magpie-peer-pid-')), 'child.pid')
+  const bin = await fakeProvider(`sleep 30 &\necho $! > ${pidFile}\nwait`)
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  const proc = Bun.spawn(['bun', CLI, 'peer-run', runDir], {
+    env: { ...process.env, MAGPIE_PEER: 'codex', MAGPIE_CODEX_BIN: bin },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const deadline = Date.now() + 5000
+  while (!existsSync(pidFile) || (await readFile(pidFile, 'utf8')).trim() === '') {
+    if (Date.now() > deadline) throw new Error('fake provider never wrote its child pid')
+    await Bun.sleep(20)
+  }
+  const childPid = Number(await readFile(pidFile, 'utf8'))
+  proc.kill('SIGHUP')
+  expect(await proc.exited).toBe(129)
+  expect(isRunning(childPid)).toBe(false)
+})
+
+test('killing a provider group that has already exited does not throw', async () => {
+  const gone = Bun.spawn(['true'], { detached: true })
+  await gone.exited
+  expect(() => killProviderGroup(gone.pid)).not.toThrow()
 })
