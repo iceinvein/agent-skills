@@ -1,6 +1,6 @@
 ---
 name: magpie
-description: Use when the user asks to review a GitHub pull request (a PR number, PR URL, or "review this PR"), or to self-review the current branch diff before a PR exists, typically requested by an implementing or orchestrating agent, with findings handed back in the terminal. Interactive PR review pipeline; five parallel specialist subagents, dedupe, critic, codex/Claude peer review, and an interactive HTML report for posting selected findings via gh. Follow the stage walkthrough in this skill; the description is not the procedure.
+description: Use when the user asks to review a GitHub pull request (a PR number, PR URL, or "review this PR"), or to self-review the current branch diff before a PR exists, typically requested by an implementing or orchestrating agent, with findings handed back in the terminal. Interactive PR review pipeline; five parallel specialist subagents, dedupe, critic, peer review by a configured second model, and an interactive HTML report for posting selected findings via gh. Follow the stage walkthrough in this skill; the description is not the procedure.
 argument-hint: "[<pr#>|<pr-url>|local (default)] [--base <ref>] [--intent-file <path>]"
 ---
 
@@ -8,7 +8,15 @@ argument-hint: "[<pr#>|<pr-url>|local (default)] [--base <ref>] [--intent-file <
 
 ## Prerequisites
 
-The skill pre-flights `bun`, `gh`, `git` (required) and `codex` (optional). A missing required binary aborts the run with a single install hint line. Without `codex` the run continues and peer review falls back to a Claude second-opinion subagent (setup prints a one-line notice and logs `{stage: preflight, status: done, missingOptional: ["codex"]}`).
+The skill pre-flights `bun`, `gh`, `git` (required) and the peer provider (optional): `MAGPIE_PEER` is `codex` (default), `claude` or `agy`, `MAGPIE_PEER_MODEL` its model, `MAGPIE_PEER_TIMEOUT` its limit in seconds (default 600). A missing required binary or bad peer setting fails setup: show setup's stderr verbatim. A missing peer only moves peer review to a subagent (setup logs `{stage: preflight, status: done, missingOptional: ["<provider>"]}`). The host's sandbox must allow network for `gh` and writes to `~/.magpie` and the repo's `.git`.
+
+## Hosts
+
+"Dispatch a subagent" means, per host:
+
+- Claude Code: the Agent tool, `general-purpose` type. Host family `claude`.
+- Codex: spawn a subagent. Host family `codex`.
+- Antigravity: `invoke_subagent`. Host family `antigravity`.
 
 ## Stage walkthrough
 
@@ -63,11 +71,13 @@ Setup also runs a deterministic test-coverage check: when the diff contains zero
 
 ### 2. Serve
 
-Start the HTML server in the background using the Bash tool with `run_in_background: true`:
+Start the HTML server as a background process (on Claude Code, the Bash tool with `run_in_background: true`):
 
 ```
 magpie serve "$RUN_DIR"
 ```
+
+A host without background processes tells the user to run `magpie serve "$RUN_DIR"` and carries on.
 
 Read `$RUN_DIR/state/server-info` for the URL (written within ~1s; re-read if missing). Print to the user: "Open <url> in your browser to follow along."
 
@@ -85,7 +95,7 @@ Append `{stage: context, status: running}` to `$RUN_DIR/log.jsonl` and re-render
 
 Set `WORKTREE=$(magpie target "$RUN_DIR")`, the directory findings are anchored against (the run's own `worktree/` checkout on a PR run), and `TARGET` to `PR #$PR_NUMBER`. Every prompt from here on takes both.
 
-Read `references/scout.md` and `references/checks.md`, then dispatch two subagents (Agent tool, `general-purpose`) in one message: the scout, carrying the `magpie-scout` block with `<<RUN_DIR>>`, `<<WORKTREE>>` and `<<TARGET>>` substituted, which writes `$RUN_DIR/brief.json`; and the checks pass, built as `references/checks.md` says, which writes `$RUN_DIR/findings/checks.json` once for the run.
+Read `references/scout.md` and `references/checks.md`, then, in one message, dispatch a subagent for each of two jobs: the scout, carrying the `magpie-scout` block with `<<RUN_DIR>>`, `<<WORKTREE>>` and `<<TARGET>>` substituted, which writes `$RUN_DIR/brief.json`; and the checks pass, built as `references/checks.md` says, which writes `$RUN_DIR/findings/checks.json` once for the run.
 
 Append `{stage: context, status: done}` and re-render progress. If the scout wrote no `brief.json`, append `{stage: context, status: skipped}` instead and continue: the brief is optional everywhere it is read. If the checks pass wrote no `checks.json`, append `{stage: checks, status: skipped}`; nothing downstream needs it.
 
@@ -102,7 +112,7 @@ Run `magpie history "$RUN_DIR"` once; any output is part 6 of every specialist p
 **One shard, zero shards, or no manifest** (a diff filtered down to nothing, e.g. a
 lockfile-only PR, yields `shards: []` in an otherwise normal manifest; a run predating
 this feature has no manifest at all): dispatch the five specialists in a single message,
-five parallel Agent calls, one per focus in (security, bugs, performance, code-smells,
+dispatch a subagent per focus, all five in parallel, one per focus in (security, bugs, performance, code-smells,
 architecture), each carrying the prompt `references/specialists.md` describes with the
 unsharded run header. The shard gate and the wave dispatch below do not apply; the
 logging and the file check at the end of this stage still do.
@@ -163,7 +173,7 @@ The critic runs as subagents that read `$WORKTREE`. The CLI fills its prompt fro
 magpie critic-prompt "$RUN_DIR"
 ```
 
-It prints `<prompt path>\t<output path>` per batch of about 30 candidates (a merge group always stays in one batch). Dispatch one subagent (Agent tool, `general-purpose`) per line, all in one message, each one's entire task the verbatim contents of its prompt file. Each writes its output path and returns one summary line. No lines printed means no candidates: go straight to `critic-apply`.
+It prints `<prompt path>\t<output path>` per batch of about 30 candidates (a merge group always stays in one batch). Then dispatch a subagent per line, all in one message, each one's entire task the verbatim contents of its prompt file. Each writes its output path and returns one summary line. No lines printed means no candidates: go straight to `critic-apply`.
 
 Confirm every output path exists; re-dispatch any batch whose file is missing. On a resume, dispatch only the batches whose output file is missing. Apply the verdicts:
 
@@ -175,9 +185,15 @@ It writes `findings.kept.json` and `critic-dropped.json` and logs the critic `do
 
 ### 7. Peer review
 
-Append `{stage: peer-review, status: running}` to `$RUN_DIR/log.jsonl` and re-render progress. This stage always runs. `codex` is preferred because it is a different model from the Claude agents that produced the findings; without it, a Claude second-opinion subagent stands in.
+Append `{stage: peer-review, status: running}` to `$RUN_DIR/log.jsonl` and re-render progress. This stage always runs. Read the preset first:
 
-Build the peer-review prompt first: read `references/peer-review.md`, take the `magpie-peer-review` block from it, and substitute the placeholders listed in that file's `## Substitute before use` preamble.
+```
+echo "${MAGPIE_PEER:-codex}"
+```
+
+`<<PRIMARY_PROVIDER>>` is the host family (Hosts). When the preset is the host's own family (`agy` is `antigravity`), say so once in the terminal.
+
+Build the peer-review prompt: read `references/peer-review.md`, take the `magpie-peer-review` block from it, and substitute the placeholders listed in that file's `## Substitute before use` preamble.
 
 One batch carries up to 40 findings; above that, split them 30 at a time.
 Write each batch's prompt, its `<<KEPT_FINDINGS_COMPACT>>` narrowed to that batch, to
@@ -187,23 +203,25 @@ Write each batch's prompt, its `<<KEPT_FINDINGS_COMPACT>>` narrowed to that batc
 finding in `findings.final.json` must have a unique one or the report and post stages
 crash.
 
-**Codex path (preferred).** If `codex` is available (setup did not log `missingOptional: ["codex"]` and `command -v codex` succeeds), set `<<PEER_PROVIDER>>` to `codex` and run codex once per batch, that batch's prompt piped on stdin:
+**Peer path.** When setup's preflight did not name the preset in `missingOptional`, set `<<PEER_PROVIDER>>` to the preset and run each batch (omit `--batch` for a single batch):
 
 ```
-codex exec < "$RUN_DIR/peer-prompt-<k>.md" > "$RUN_DIR/peer-<k>.out"
+magpie peer-run "$RUN_DIR" [--batch <k>]
 ```
 
-Each `peer-<k>.out` is codex's full transcript; extract the fenced JSON block tagged `review-peer-review` from each. Write the concatenated verdict arrays to `$RUN_DIR/peer.json` once, after the last batch: writing `peer.json` per batch keeps only the last batch's verdicts and silently discards the rest. Then append `{stage: peer-review, status: done, provider: codex}` and apply the verdicts as described below.
+Extract the fenced `review-peer-review` JSON block from each `peer-<k>.out`. Write the concatenated verdict arrays to `$RUN_DIR/peer.json` once, after the last batch: per batch keeps only the last batch's verdicts.
 
-If codex returns non-zero on a batch, do not abort: record `{stage: peer-review, provider: codex, status: fallback, batch: <k>, error: "<first line of stderr>"}` and take the Claude path for that batch. (Never log `status: error` for a recoverable codex failure: `magpie status` stops at the first `error` entry and would report the run as poisoned even after the Claude fallback succeeds.)
+On a non-zero exit, log `{stage: peer-review, provider: <preset>, status: fallback, batch: <k>, error: "<first stderr line>"}` and take the fallback for that batch. Never log `status: error` for a peer failure: `magpie status` would report the run poisoned.
 
-**Claude path (fallback).** When `codex` is unavailable or failed, get the second opinion from a Claude subagent instead, one per batch. Set `<<PEER_PROVIDER>>` to `claude`, then prepend the `magpie-peer-review-claude-preamble` block from `references/peer-review.md` to each batch's substituted prompt (the preamble forces genuine independence, since the reviewer shares a model family with the primary reviewers). Dispatch one subagent (Agent tool, `general-purpose`) per batch whose entire task is that combined prompt, and instruct it to return only the fenced `review-peer-review` JSON block. Write each output to `$RUN_DIR/peer-<k>.out`, extract each `review-peer-review` block, merge into `$RUN_DIR/peer.json` after the last batch as above, and append `{stage: peer-review, status: done, provider: claude}` (`provider: mixed` if codex handled some batches).
+**Fallback.** When the preset is missing or failed, dispatch a subagent per batch, `<<PEER_PROVIDER>>` the host family, its task the `magpie-peer-review-same-family-preamble` block from `references/peer-review.md` prepended to the batch's prompt, returning only the `review-peer-review` block. Write it to `peer-<k>.out` and merge as above.
+
+Then append `{stage: peer-review, status: done, provider: <p>}`: the preset, the host family if only the fallback ran, or `mixed`.
 
 **Apply the verdicts (both paths).** Parse the merged verdicts and apply the `update` / `add` entries (an empty array means no change). A peer `fields.severity` (or `finding.severity` on an `add`) is ignored: severity is derived from `risk.impact`. Mint each `add`'s `id` as above before merging, since the peer contract does not carry ids. Then write `findings.final.json`. Re-render progress.
 
 ### 7b. Proof
 
-Append `{stage: proof, status: running}` and re-render progress. `magpie proof-prompt "$RUN_DIR"` fills `references/proof.md` for up to 8 must-fix or should-fix findings, printing `<prompt path>\t<output path>` each. On a PR run with any printed, first install `$WORKTREE`'s dependencies once with the repo's frozen-lockfile command (`npm ci`, `uv sync --frozen`, ...); on failure log `{stage: proof-deps, status: skipped, error}` and go on. Dispatch the prompts as stage 6 does its batches, then `magpie proof-apply "$RUN_DIR"`: it drops disproved findings to `proof-dropped.json`, marks the rest and logs `done`. On a non-zero exit, delete only the `proof-<id>.json` files or leftovers stderr names, then re-dispatch or re-apply.
+Append `{stage: proof, status: running}` and re-render progress. `magpie proof-prompt "$RUN_DIR"` fills `references/proof.md` for up to 8 must-fix or should-fix findings, printing `<prompt path>\t<output path>` each. On a PR run with any printed, first install `$WORKTREE`'s dependencies once with the repo's frozen-lockfile command (`npm ci`, `uv sync --frozen`, ...); on failure log `{stage: proof-deps, status: skipped, error}` and go on. Then dispatch a subagent per prompt as stage 6 does its batches, then `magpie proof-apply "$RUN_DIR"`: it drops disproved findings to `proof-dropped.json`, marks the rest and logs `done`. On a non-zero exit, delete only the `proof-<id>.json` files or leftovers stderr names, then re-dispatch or re-apply.
 
 ### 8. Report
 
@@ -278,7 +296,7 @@ On a non-zero exit, show stderr verbatim to the caller and stop. The diff runs f
 - Stage 8: `magpie handoff "$RUN_DIR"`. On exit 4 (`findings.final.json` or `local.json` missing) or 2 (not a local run), show stderr to the caller and stop.
 - Then `magpie cleanup "$RUN_DIR" --repo "$REPO"` at once. Reply to the caller with the handoff stdout verbatim, then one line `Run archived at <path>`, `<path>` from cleanup's `archived to <path>`. End the turn.
 
-Do not edit the tree mid-run: anchors and evidence are read from it live. Without the Agent tool, stop and say so rather than reviewing single-handed. The local ladder ends at handoff, then cleanup; there is no server to restart.
+Do not edit the tree mid-run: anchors and evidence are read from it live. A host that cannot dispatch subagents stops and says so rather than reviewing single-handed. The local ladder ends at handoff, then cleanup; there is no server to restart.
 
 ## Resuming a crashed run
 

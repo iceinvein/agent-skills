@@ -12,7 +12,7 @@ one prompt file per finding:
   the worktree is the caller's own repo.
 - `<<OUTPUT_PATH>>`: where this finding's result goes, `proof-<id>.json`.
 
-Each prompt file is the entire task of one `general-purpose` subagent. `magpie
+Each prompt file is the entire task of one subagent. `magpie
 proof-apply "$RUN_DIR"` then reads every result, rejects the set if any is missing or
 malformed, drops the disproved findings to `proof-dropped.json`, and marks the rest in
 `findings.final.json`. The output contract in the block is exactly what proof-apply
@@ -82,7 +82,7 @@ Diff: <<DIFF_PATH>>
 
 ## Output contract
 
-Write one JSON object to <<OUTPUT_PATH>> with the Write tool:
+Write one JSON object to <<OUTPUT_PATH>> (write the file):
 
 ```
 {

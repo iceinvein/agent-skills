@@ -17,7 +17,7 @@ from the run directory, and writes one prompt file per batch of candidates:
 - `<<WORKTREE>>`, `<<DIFF_PATH>>`: the run's worktree and `diff.patch`.
 - `<<OUTPUT_PATH>>`: where this batch's verdicts go, `critic.json` or `critic-<k>.json`.
 
-Each prompt file is the entire task of one `general-purpose` subagent. `magpie
+Each prompt file is the entire task of one subagent. `magpie
 critic-apply "$RUN_DIR"` then reads every output file, rejects the set if any verdict
 is malformed, and writes `findings.kept.json` and `critic-dropped.json`. The output
 contract in the block is exactly what critic-apply accepts; change one only with the
@@ -163,7 +163,7 @@ followed by no reason from that list means "should-fix".
 
 ## Output contract
 
-Write a JSON array to <<OUTPUT_PATH>> with the Write tool, one entry per candidate
+Write a JSON array to <<OUTPUT_PATH>> (write the file), one entry per candidate
 below, every candidate exactly once. Copy each `id` verbatim and invent none. Each
 entry is:
 
