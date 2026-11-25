@@ -503,3 +503,18 @@ describe("board.sh --watch", () => {
 		expect(out).toContain("sluice · nothing running");
 	});
 });
+
+describe("board.sh across hosts", () => {
+	test("--json lists sessions written under two different host roots", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		rawSession(join(home, ".codex", "sluice", "board"), "codex-1", {});
+		rawSession(join(home, ".gemini", "sluice", "board"), "agy-1", {});
+		const base: Record<string, string> = {};
+		for (const [k, v] of Object.entries(process.env)) if (v !== undefined) base[k] = v;
+		for (const k of ["CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CODEX_THREAD_ID", "CODEX_HOME", "ANTIGRAVITY_CONVERSATION_ID", "SLUICE_HOST", "SLUICE_BOARD_DIR"]) delete base[k];
+		const proc = Bun.spawnSync({ cmd: ["bash", BOARD, "--json"], env: { ...base, HOME: home }, timeout: 5000 });
+		expect(proc.exitCode).toBe(0);
+		const state = JSON.parse(proc.stdout.toString());
+		expect(state.sessions.map((s: { session: string }) => s.session).sort()).toEqual(["agy-1", "codex-1"]);
+	});
+});

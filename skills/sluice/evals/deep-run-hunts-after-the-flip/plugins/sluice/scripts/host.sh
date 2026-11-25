@@ -38,9 +38,9 @@ sluice_session() {
 
 sluice_state_root() {
 	case "${1:-}" in
-	claude) echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sluice" ;;
-	codex) echo "${CODEX_HOME:-$HOME/.codex}/sluice" ;;
-	antigravity) echo "$HOME/.gemini/sluice" ;;
+	claude) echo "${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/sluice" ;;
+	codex) echo "${CODEX_HOME:-${HOME:-}/.codex}/sluice" ;;
+	antigravity) echo "${HOME:-}/.gemini/sluice" ;;
 	*)
 		echo "host.sh: unknown host '${1:-}'" >&2
 		exit 4

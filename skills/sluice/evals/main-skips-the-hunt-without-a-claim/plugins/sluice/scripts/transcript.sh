@@ -127,18 +127,20 @@ def args_of: if (.args | type) == "string" then (.args | fromjson) else (.args /
 			+ (if ($l.output_tokens | type) == "number" then { usage: { output_tokens: $l.output_tokens } } else {} end)) as $msg
 		| def line($c): { type: "assistant", timestamp: $l.created_at, message: ($msg + { content: [ $c ] }) };
 		(if ($l.content // "") != "" then .out += [ line({ type: "text", text: $l.content }) ] else . end)
-		| reduce ($l.tool_calls // [])[] as $c (.;
-			($c | args_of) as $a
+		| reduce (($l.tool_calls // []) | to_entries[]) as $e (.;
+			$e.value as $c
+			| ($c | args_of) as $a
+			| "step-\($l.step_index)-\($e.key)" as $tid
 			| if $c.name == "run_command" then
-				.out += [ line({ type: "tool_use", name: "Bash", input: { command: $a.CommandLine } }) ]
+				.out += [ line({ type: "tool_use", id: $tid, name: "Bash", input: { command: $a.CommandLine } }) ]
 			elif $c.name == "write_file" then
-				.out += [ line({ type: "tool_use", name: "Write", input: { file_path: $a.Path, content: $a.Content } }) ]
+				.out += [ line({ type: "tool_use", id: $tid, name: "Write", input: { file_path: $a.Path, content: $a.Content } }) ]
 			elif $c.name == "edit_file" then
-				.out += [ line({ type: "tool_use", name: "Edit",
+				.out += [ line({ type: "tool_use", id: $tid, name: "Edit",
 					input: { file_path: $a.Path, old_string: $a.Target, new_string: $a.Replacement } }) ]
 			elif $c.name == "invoke_subagent" then
 				.n as $n
-				| .out += [ line({ type: "tool_use", name: "Agent",
+				| .out += [ line({ type: "tool_use", id: $tid, name: "Agent",
 						input: { description: $a.Role, prompt: $a.Prompt, subagent_type: $a.TypeName } })
 					+ (if $subs[$n] then { toolUseResult: { agentId: $subs[$n] } } else {} end) ]
 				| .n += 1
@@ -156,13 +158,19 @@ if [ ! -r "$ARG" ] || [ -d "$ARG" ]; then
 	exit 1
 fi
 
+# A host may still be appending its last line when a hook reads the file, so a
+# line that is not JSON yet is dropped rather than failing everything before it.
+parsed() {
+	jq -cR 'fromjson? // empty' "$ARG" 2>/dev/null
+}
+
 if [ "$MODE" = "agents" ]; then
 	case "$HOST" in
 		codex)
 			ids="$(jq -r 'select(.type == "event_msg" and .payload.item.type == "SubAgentActivity"
-				and .payload.item.kind == "started") | .payload.item.agent_thread_id' "$ARG" 2>/dev/null)" ;;
+				and .payload.item.kind == "started") | .payload.item.agent_thread_id' < <(parsed) 2>/dev/null)" ;;
 		antigravity)
-			ids="$(jq -rs "$AGY_SUBAGENTS"' | .[]' "$ARG" 2>/dev/null)" ;;
+			ids="$(jq -rs "$AGY_SUBAGENTS"' | .[]' < <(parsed) 2>/dev/null)" ;;
 	esac
 	# An agent whose transcript is gone is reported on stderr and skipped: the
 	# ones still on disk are worth listing, and the caller sees which one was missed.
@@ -179,7 +187,7 @@ case "$HOST" in
 	antigravity) program="$AGY_JQ" ;;
 esac
 
-out="$(jq -cs "$program" "$ARG" 2>/dev/null)"
+out="$(parsed | jq -cs "$program" 2>/dev/null)"
 
 # Codex calls its rollout format unstable, so a file that yields nothing is a
 # format the mapping no longer knows, and a ledger of zeros would read as a run
