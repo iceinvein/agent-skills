@@ -1897,9 +1897,7 @@ describe("stop-guard.sh on codex and antigravity", () => {
 		expect(r.out).toBe("");
 	});
 
-	// A transcript that will not translate is a question unanswered, and an
-	// unanswered question is not a refusal.
-	test("a codex rollout that will not translate is not read as a session that never routed", () => {
+	test("a codex rollout with a half-written last line is still read for its route call", () => {
 		const env = hostEnv();
 		const dir = gitRepo();
 		run("session-start.sh", "codex", { session_id: "thread-10", cwd: dir, source: "startup" }, env);
@@ -1910,6 +1908,26 @@ describe("stop-guard.sh on codex and antigravity", () => {
 		writeFileSync(rollout, `${fixture}{"timestamp":"2026-11-25T10:00:09.000Z","type":"event_msg","payl`);
 
 		const r = run("stop-guard.sh", "codex", { session_id: "thread-10", cwd: dir, transcript_path: rollout, stop_hook_active: false }, env);
+		expect(r.out).toBe("");
+	});
+
+	// A transcript that will not translate is a question unanswered, and an
+	// unanswered question is not a refusal.
+	test("a codex rollout that will not translate is not read as a session that never routed", () => {
+		const env = hostEnv();
+		const dir = gitRepo();
+		run("session-start.sh", "codex", { session_id: "thread-14", cwd: dir, source: "startup" }, env);
+		writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+		const rollout = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "rollout.jsonl");
+		const message = {
+			timestamp: "2026-11-25T10:00:03.000Z",
+			type: "event_msg",
+			payload: { type: "item_completed", item: { type: "AgentMessage", id: "msg-1", content: [{ type: "Text", text: "Done." }] } },
+		};
+		// No token_usage_record, so transcript.sh cannot price it and refuses it.
+		writeFileSync(rollout, `${JSON.stringify(message)}\n`);
+
+		const r = run("stop-guard.sh", "codex", { session_id: "thread-14", cwd: dir, transcript_path: rollout, stop_hook_active: false }, env);
 		expect(r.out).toBe("");
 	});
 
