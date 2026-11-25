@@ -160,7 +160,7 @@ test("a global install writes the sluice hook group beside a foreign group and l
       SessionStart: [
         {
           type: "command",
-          command: `bash '${bundle}/scripts/session-start.sh' --host antigravity --directive 'Use sluice'\\''s router'`,
+          command: `if [ -f '${bundle}/scripts/session-start.sh' ]; then bash '${bundle}/scripts/session-start.sh' --host antigravity --directive 'Use sluice'\\''s router'; fi`,
           timeout: 10,
         },
       ],
@@ -192,7 +192,7 @@ test("a project install writes its hooks into the project's .agents/hooks.json a
       SessionStart: [
         {
           type: "command",
-          command: `bash '${bundle}/scripts/session-start.sh' --host antigravity --directive 'Use sluice'\\''s router'`,
+          command: `if [ -f '${bundle}/scripts/session-start.sh' ]; then bash '${bundle}/scripts/session-start.sh' --host antigravity --directive 'Use sluice'\\''s router'; fi`,
           timeout: 10,
         },
       ],

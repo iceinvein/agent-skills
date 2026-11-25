@@ -33,14 +33,16 @@ export async function wireAntigravityHooks(
   // agy does not inject a hook's plain stdout, so the directive travels as an
   // argument for the script to put into the message it does inject.
   const group: Record<string, HookEntry[]> = {};
+  // Both hooks are guarded as the claude adapter's are: a bundle that moved
+  // makes them no-ops rather than a 127 on every turn.
   if (hooks.sessionStart) {
-    let command = `bash ${shq(join(bundleDir, hooks.sessionStart))} --host antigravity`;
-    if (directive !== undefined) command += ` --directive ${shq(directive)}`;
+    const script = shq(join(bundleDir, hooks.sessionStart));
+    let args = "--host antigravity";
+    if (directive !== undefined) args += ` --directive ${shq(directive)}`;
+    const command = `if [ -f ${script} ]; then bash ${script} ${args}; fi`;
     group.SessionStart = [{ type: "command", command, timeout: 10 }];
   }
   if (hooks.stop) {
-    // Guarded as the claude adapter's Stop hook is: a bundle that moved makes
-    // the hook a no-op rather than a 127 on every turn.
     const script = shq(join(bundleDir, hooks.stop));
     const command = `if [ -f ${script} ]; then bash ${script} --host antigravity; fi`;
     group.Stop = [{ type: "command", command, timeout: 10 }];
