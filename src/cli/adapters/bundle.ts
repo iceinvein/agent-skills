@@ -39,10 +39,9 @@ export async function writeBundle(
   return written;
 }
 
-// `stops` exists because a file such as .claude/agents/x.md never passes the
-// bundle root's parent, so without the caller's other stops the walk would
-// climb on and delete .claude and the project directory itself whenever they
-// happened to be empty.
+// The walk removes every empty parent it reaches, so callers must list in
+// `stops` each directory it must never delete, such as the tool's config root
+// and cwd.
 export function removeInstalledFiles(
   cwd: string,
   files: string[],
@@ -63,11 +62,8 @@ export function removeInstalledFiles(
     } catch {}
     let dir = dirname(fullPath);
     while (!stops.includes(dir) && dir.startsWith(`${cwd}/`)) {
-      // rmdirSync, not rmSync: rmSync on a directory throws unless it is
-      // recursive, so this walk used to break on its first step and leave
-      // the skill's directory standing empty after every removal. rmdirSync
-      // deletes only an empty directory and refuses a populated one, which
-      // is exactly the guard this loop wants.
+      // rmdirSync, not rmSync: it deletes only an empty directory and throws
+      // on a populated one, which is the guard this loop needs.
       try { rmdirSync(dir); } catch { break; }
       dir = dirname(dir);
     }
