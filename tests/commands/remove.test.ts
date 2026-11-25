@@ -312,6 +312,25 @@ test("fallback remove path drops the codex hook entries and the antigravity grou
   expect(await Bun.file(join(TMP, ".agents/hooks.json")).json()).toEqual({});
 });
 
+test("fallback remove path of a global codex install with CODEX_HOME set unwires CODEX_HOME/hooks.json", async () => {
+  const codexHome = join(TMP, "codex-home");
+  const saved = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = codexHome;
+  const restoreFetch = mockManifestFetchFailure();
+  try {
+    await installSkill(TMP, multiHostManifest, multiHostFiles, ["codex"], "global", true);
+    expect(await Bun.file(join(codexHome, "hooks.json")).text()).toContain("skills/sluice/");
+    const result = await removeSkill(TMP, "sluice", true);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+    if (saved === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = saved;
+  }
+
+  expect(await Bun.file(join(codexHome, "hooks.json")).json()).toEqual({});
+});
+
 test("fallback remove path of a global antigravity install drops its hooks group and status line", async () => {
   await installSkill(TMP, multiHostManifest, multiHostFiles, ["antigravity"], "global", true);
   const settingsPath = join(TMP, ".gemini/antigravity-cli/settings.json");

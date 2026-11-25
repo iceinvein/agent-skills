@@ -22,6 +22,14 @@ function isOurs(hook: CodexHook, bundleDir: string): boolean {
   return (hook.command ?? "").includes(shq(`${bundleDir}/`).slice(0, -1));
 }
 
+// Codex reads its global hooks from CODEX_HOME when that is set. The caller
+// says whether the install is global: cwd being the home directory is not
+// proof of it.
+export function codexHooksPath(cwd: string, isGlobal: boolean | undefined): string {
+  const codexHome = process.env.CODEX_HOME;
+  return isGlobal && codexHome ? join(codexHome, "hooks.json") : join(cwd, ".codex/hooks.json");
+}
+
 export async function wireCodexHooks(
   hooksPath: string,
   bundleDir: string,
@@ -108,7 +116,7 @@ export async function unwireCodexHooks(hooksPath: string, bundleDir: string): Pr
 export const codexAdapter: Adapter = {
   name: "codex",
 
-  async install(cwd, manifest, files, activation) {
+  async install(cwd, manifest, files, activation, isGlobal) {
     const installed: string[] = [];
     const config = manifest.install.codex;
     if (!config) return installed;
@@ -163,7 +171,7 @@ export const codexAdapter: Adapter = {
       // an installed path: the lockfile must not hand it to a file removal.
       if (activation === "global" && manifest.activation?.hooks && config.bundleRoot) {
         await wireCodexHooks(
-          join(cwd, ".codex/hooks.json"),
+          codexHooksPath(cwd, isGlobal),
           join(cwd, config.bundleRoot),
           manifest.activation.claudeHookDirective,
           manifest.activation.hooks
@@ -175,7 +183,7 @@ export const codexAdapter: Adapter = {
     return installed;
   },
 
-  async remove(cwd, manifest, installedFiles) {
+  async remove(cwd, manifest, installedFiles, isGlobal) {
     const config = manifest.install.codex;
     if (!config) return;
 
@@ -200,7 +208,7 @@ export const codexAdapter: Adapter = {
       // The install's activation is not known here, so a session install with
       // no hooks file is a no-op rather than a reason to skip this.
       if (config.bundleRoot) {
-        await unwireCodexHooks(join(cwd, ".codex/hooks.json"), join(cwd, config.bundleRoot));
+        await unwireCodexHooks(codexHooksPath(cwd, isGlobal), join(cwd, config.bundleRoot));
       }
 
       // Run postremove before deleting files (so the script is still on disk)
