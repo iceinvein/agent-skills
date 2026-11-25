@@ -39,7 +39,7 @@ test("installSkill installs prompt skill to detected tool", async () => {
 
   const lock = await readLockfile(TMP);
   expect(lock.skills["design-review"]).toBeDefined();
-  expect(lock.skills["design-review"].tools).toContain("claude");
+  expect(lock.skills["design-review"].tools.claude).toBeDefined();
 });
 
 test("installSkill skips tools not in manifest", async () => {
@@ -110,7 +110,7 @@ test("installSkill persists activation mode in lockfile and wires hook", async (
   expect(result.ok).toBe(true);
 
   const lock = await readLockfile(TMP);
-  expect(lock.skills["terse"].activation).toBe("global");
+  expect(lock.skills["terse"].tools.claude?.activation).toBe("global");
 
   const settings = await Bun.file(join(TMP, ".claude/settings.json")).json();
   expect(settings.hooks.SessionStart[0].hooks[0].command).toContain("Activate terse skill");
@@ -140,7 +140,7 @@ test("installSkill omits activation from lockfile when not specified", async () 
   expect(result.ok).toBe(true);
 
   const lock = await readLockfile(TMP);
-  expect(lock.skills["terse"].activation).toBeUndefined();
+  expect(lock.skills["terse"].tools.claude?.activation).toBeUndefined();
 });
 
 const globalPathsManifest: SkillManifest = {
@@ -167,7 +167,7 @@ test("installSkill writes under the global paths and records them in the lockfil
   expect(readFileSync(join(TMP, ".alt/skills/x/SKILL.md"), "utf-8")).toBe("# X");
   expect(existsSync(join(TMP, ".claude/skills/x"))).toBe(false);
   const lock = await readLockfile(TMP);
-  expect(lock.skills["x"].files).toEqual([".alt/skills/x/SKILL.md"]);
+  expect(lock.skills["x"].tools.claude?.files).toEqual([".alt/skills/x/SKILL.md"]);
 });
 
 test("installSkill writes under the project paths for a project install", async () => {
@@ -176,4 +176,30 @@ test("installSkill writes under the project paths for a project install", async 
   expect(result.ok).toBe(true);
   expect(readFileSync(join(TMP, ".claude/skills/x/SKILL.md"), "utf-8")).toBe("# X");
   expect(existsSync(join(TMP, ".alt"))).toBe(false);
+});
+
+test("installSkill for claude then codex keeps each tool's record with its own files", async () => {
+  const manifest: SkillManifest = {
+    name: "y",
+    version: "1.0.0",
+    description: "y",
+    author: "iceinvein",
+    type: "prompt",
+    tools: ["claude", "codex"],
+    files: { prompt: "SKILL.md" },
+    install: {
+      claude: { prompt: ".claude/skills/y/SKILL.md" },
+      codex: { prompt: ".agents/skills/y/SKILL.md" },
+    },
+  };
+  const files = new Map([["SKILL.md", "# Y"]]);
+
+  await installSkill(TMP, manifest, files, ["claude"], undefined, false);
+  await installSkill(TMP, manifest, files, ["codex"], undefined, false);
+
+  const lock = await readLockfile(TMP);
+  expect(lock.skills["y"].tools).toEqual({
+    claude: { version: "1.0.0", files: [".claude/skills/y/SKILL.md"] },
+    codex: { version: "1.0.0", files: [".agents/skills/y/SKILL.md"] },
+  });
 });

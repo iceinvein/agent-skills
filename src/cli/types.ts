@@ -80,12 +80,17 @@ export type SkillManifest = {
   activation?: ActivationConfig;
 };
 
-export type LockfileEntry = {
-  version: string;
-  tools: ToolName[];
-  installedAt: string;
+export type ToolInstallRecord = {
   files: string[];
+  version: string;
   activation?: ActivationMode;
+};
+
+// One record per tool, since each tool is installed by its own command and can
+// sit at its own version and activation.
+export type LockfileEntry = {
+  installedAt: string;
+  tools: Partial<Record<ToolName, ToolInstallRecord>>;
 };
 
 export type Lockfile = {
