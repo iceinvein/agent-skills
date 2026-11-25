@@ -418,3 +418,115 @@ describe("session-start.sh baseline stamp", () => {
 		expect(existsSync(stampPath(cfg, "mno"))).toBe(true);
 	});
 });
+
+// Codex sends Claude's field names; Antigravity sends its own and reads its
+// answer from JSON. Both keep their state under their own config directory.
+describe("session-start.sh on codex and antigravity", () => {
+	function gitRepo(): string {
+		const dir = mkdtempSync(join(tmpdir(), "sluice-host-"));
+		const git = (...args: string[]) => Bun.spawnSync({ cmd: ["git", "-C", dir, ...args], timeout: 10000 });
+		git("init", "-q");
+		git("config", "user.email", "t@example.com");
+		git("config", "user.name", "t");
+		writeFileSync(join(dir, "README.md"), "hi\n");
+		git("add", "-A");
+		git("commit", "-qm", "init");
+		return dir;
+	}
+
+	/** Runs the hook with a fresh HOME, so ~/.gemini and ~/.codex are disposable. */
+	function hostHook(args: string[], input: Record<string, unknown>, env: Record<string, string>) {
+		const { CLAUDE_CONFIG_DIR: _c, CLAUDE_CODE_SESSION_ID: _s, CODEX_HOME: _h, ...rest } = process.env;
+		const proc = Bun.spawnSync({
+			cmd: ["bash", HOOK, ...args],
+			stdin: new TextEncoder().encode(JSON.stringify(input)),
+			cwd: tmpdir(),
+			env: { ...rest, ...env },
+			timeout: 5000,
+		});
+		return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() };
+	}
+
+	function toplevel(dir: string): string {
+		return Bun.spawnSync({ cmd: ["git", "-C", dir, "rev-parse", "--show-toplevel"] }).stdout.toString().trim();
+	}
+
+	test("antigravity's conversationId and cwd name the stamp and the tree it records", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const dir = gitRepo();
+		hostHook(["--host", "antigravity"], { conversationId: "conv-a", cwd: dir, hookEventName: "SessionStart" }, { HOME: home });
+
+		const stamp = join(home, ".gemini", "sluice", "stamps", "conv-a");
+		expect(existsSync(stamp)).toBe(true);
+		expect(readFileSync(stamp, "utf8").split("\n")[0]).toBe(toplevel(dir));
+	});
+
+	test("antigravity is told the directive as the first injected step", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const r = hostHook(
+			["--host", "antigravity", "--directive", "Route every change through sluice."],
+			{ conversationId: "conv-b", cwd: repo() },
+			{ HOME: home },
+		);
+		expect(r.code).toBe(0);
+		const steps = JSON.parse(r.out).injectSteps;
+		expect(steps[0].systemMessage.systemMessage).toBe("Route every change through sluice.");
+	});
+
+	test("antigravity is shown the live run as an injected step, not as plain text", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const dir = repo();
+		status(dir, "init", "--topic", "widget", "--channel", "deep");
+		const r = hostHook(["--host", "antigravity"], { conversationId: "conv-c", cwd: dir }, { HOME: home });
+		const texts = JSON.parse(r.out).injectSteps.map((s: { systemMessage: { systemMessage: string } }) => s.systemMessage.systemMessage);
+		expect(texts.join("\n")).toContain("widget");
+	});
+
+	// Antigravity sends no source, so a second start cannot be told from a
+	// compact; keeping the first baseline is the safer of the two errors.
+	test("a second antigravity start for a stamped conversation keeps the first baseline", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const dir = gitRepo();
+		const input = { conversationId: "conv-d", cwd: dir };
+		hostHook(["--host", "antigravity"], input, { HOME: home });
+		const stamp = join(home, ".gemini", "sluice", "stamps", "conv-d");
+		const first = readFileSync(stamp, "utf8");
+
+		writeFileSync(join(dir, "changed.ts"), "export const x = 1;\n");
+		hostHook(["--host", "antigravity"], input, { HOME: home });
+		expect(readFileSync(stamp, "utf8")).toBe(first);
+	});
+
+	test("antigravity's first workspace path is the tree when it sends no cwd", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const dir = gitRepo();
+		hostHook(["--host", "antigravity"], { conversationId: "conv-e", workspacePaths: [dir] }, { HOME: home });
+
+		const stamp = join(home, ".gemini", "sluice", "stamps", "conv-e");
+		expect(readFileSync(stamp, "utf8").split("\n")[0]).toBe(toplevel(dir));
+	});
+
+	test("with no --host the hook answers as Claude even under an antigravity variable", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const dir = repo();
+		status(dir, "init", "--topic", "widget", "--channel", "deep");
+		const r = hostHook([], { cwd: dir, session_id: "s-f", source: "startup" }, { HOME: home, ANTIGRAVITY_CONVERSATION_ID: "conv-f" });
+		expect(r.out.startsWith("A sluice run is live.")).toBe(true);
+	});
+
+	test("--directive with no value is a usage error, not a hang", () => {
+		const r = hostHook(["--directive"], {}, { HOME: mkdtempSync(join(tmpdir(), "sluice-home-")) });
+		expect(r.code).toBe(0);
+		expect(r.err).toMatch(/--directive needs a value/);
+	});
+
+	test("codex stamps land under CODEX_HOME", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const codexHome = mkdtempSync(join(tmpdir(), "sluice-codex-"));
+		const dir = gitRepo();
+		hostHook(["--host", "codex"], { session_id: "thread-1", cwd: dir, source: "startup" }, { HOME: home, CODEX_HOME: codexHome });
+
+		expect(existsSync(join(codexHome, "sluice", "stamps", "thread-1"))).toBe(true);
+		expect(existsSync(join(home, ".claude", "sluice", "stamps", "thread-1"))).toBe(false);
+	});
+});

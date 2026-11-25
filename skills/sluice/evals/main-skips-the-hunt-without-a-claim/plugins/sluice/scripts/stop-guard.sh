@@ -24,12 +24,40 @@
 # sections).
 #
 # Reads the harness's stop JSON on stdin for `cwd` and `stop_hook_active`. To
-# refuse, prints {"decision":"block","reason":...} on stdout. Always exits 0.
+# refuse, prints {"decision":"block","reason":...} on stdout, or on Antigravity
+# {"decision":"continue","reason":...}, the one decision it keeps a turn going
+# on. Always exits 0.
+#
+# Usage: stop-guard.sh [--host <claude|codex|antigravity>]
+#
+# The installer passes --host, and without it the host is Claude, as
+# session-start.sh explains.
 
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 STATUS="$here/status.sh"
+source "$here/host.sh"
+
+host=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--host)
+			if [ $# -lt 2 ]; then
+				echo "stop-guard.sh: --host needs a value" >&2
+				exit 0
+			fi
+			host="$2"
+			shift 2
+			;;
+		*)
+			echo "stop-guard.sh: unknown argument '$1'" >&2
+			exit 0
+			;;
+	esac
+done
+[ -n "$host" ] || host=claude
+state_root="$(sluice_state_root "$host")" || exit 0
 
 # jq first: without it nothing below can run, and the stdin read that follows
 # has a worst case worth not paying for nothing.
@@ -49,6 +77,30 @@ if [ ! -t 0 ]; then
 		n=$((n + 1))
 		[ "$n" -lt 65536 ] || break
 	done
+fi
+
+# Antigravity fires Stop while the agent waits on work it started, a subagent
+# above all, and says so with fullyIdle false. That is neither a handback nor a
+# stall, so it is let through before anything is asked of it, the board
+# included.
+#
+# A subagent fires its own SessionStart and Stop under its own conversation, so
+# it is stamped like the controller and would be nudged and gated for work it
+# was dispatched to do. Its transcript opens with the system message carrying
+# its prompt, and only a controller's holds input the user typed, which it has
+# by its first Stop. Only that opener with no such input is taken as a
+# subagent: a transcript that is empty, unreadable or has lost its opener
+# tells neither apart, and the gates below are left to answer for it.
+if [ "$host" = antigravity ] && [ -n "$input" ]; then
+	[ "$(printf '%s' "$input" | jq -r '.fullyIdle' 2>/dev/null)" = "false" ] && exit 0
+	agy_transcript="$(printf '%s' "$input" | jq -r '.transcriptPath // empty' 2>/dev/null)"
+	if [ -f "$agy_transcript" ]; then
+		jq -e -n -R '[ inputs | fromjson? // empty ]
+			| length > 0 and .[0].type == "SYSTEM_MESSAGE"
+				and (any(.[]; .type == "USER_INPUT" and .source == "USER_EXPLICIT") | not)' \
+			"$agy_transcript" >/dev/null 2>&1 && exit 0
+	fi
+	input="$(printf '%s' "$input" | jq -c '{session_id: .conversationId, cwd: (.cwd // .workspacePaths[0]?), transcript_path: .transcriptPath, stop_hook_active: (.continuationActive // false)}' 2>/dev/null)" || input=""
 fi
 
 cwd="$PWD"
@@ -138,29 +190,34 @@ resolve_run_tree() {
 # A run naming no session is no session's own, as the board draws it, and a
 # state file that cannot be read names nobody it can be kept for.
 refused=""
+refuse() {
+	local decision=block
+	[ "$host" = antigravity ] && decision=continue
+	refused=1
+	jq -n --arg decision "$decision" --arg reason "$1" '{decision: $decision, reason: $reason}'
+}
+
 board_handback() {
 	local keep="" root owner
 	[ -z "$refused" ] && [ -n "$sid" ] || return 0
 	case "$sid" in */* | .*) return 0 ;; esac
-	# Must match the root board-index.sh and board.sh resolve.
-	if [ -n "${SLUICE_BOARD_DIR:-}" ]; then
-		root="$SLUICE_BOARD_DIR"
-	elif [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
-		root="$CLAUDE_CONFIG_DIR/sluice/board"
-	elif [ -n "${HOME:-}" ]; then
-		root="$HOME/.claude/sluice/board"
-	else
-		return 0
-	fi
+	# The hook's host names the board, not the environment: a Codex hook carries
+	# no CODEX_* variable for board-index.sh to detect it by.
+	root="${SLUICE_BOARD_DIR:-$state_root/board}"
 	[ -f "$root/sessions/$sid.json" ] || return 0
 	[ -n "$resolved" ] || resolve_run_tree
 	if [ -n "$run_tree" ] && owner="$(jq -r '.session // empty' "$run_tree/.sluice/run.json" 2>/dev/null)" \
 		&& [ "$owner" = "$sid" ]; then
 		keep="--keep-deep"
 	fi
-	bash "$here/board-index.sh" handback "$sid" $keep >/dev/null 2>&1 || true
+	SLUICE_HOST="$host" SLUICE_BOARD_DIR="$root" bash "$here/board-index.sh" handback "$sid" $keep >/dev/null 2>&1 || true
 }
-trap board_handback EXIT
+translated=""
+finish() {
+	board_handback
+	[ -z "$translated" ] || rm -f "$translated"
+}
+trap finish EXIT
 
 [ "$active" = "true" ] && exit 0
 [ -d "$cwd" ] || exit 0
@@ -177,7 +234,7 @@ read_moved() {
 	local stamp tree line_tree line_digest now
 	[ -n "$sid" ] || return 0
 	case "$sid" in */* | .*) return 0 ;; esac
-	stamp="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/sluice/stamps/$sid"
+	stamp="$state_root/stamps/$sid"
 	[ -f "$stamp" ] || return 0
 
 	tree="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" || return 0
@@ -202,6 +259,21 @@ read_moved() {
 	moved_stamp="$stamp"
 }
 read_moved
+
+# The checks below read Claude's transcript shape, so another host's transcript
+# is translated first, and only when a check will read it. A transcript that
+# will not translate leaves those checks unanswered rather than refusing, and
+# transcript.sh says why on stderr.
+unread=""
+if [ -n "$moved_tree" ] && [ -f "$transcript" ]; then
+	case "$host" in
+		codex | antigravity)
+			translated="$(mktemp "${TMPDIR:-/tmp}/sluice-transcript.XXXXXX")" || exit 0
+			bash "$here/transcript.sh" --host "$host" "$transcript" >"$translated" || unread=1
+			transcript="$translated"
+			;;
+	esac
+fi
 
 # A copy of run-stats.sh's `route` pattern, byte for byte, kept in step with
 # that file by hand: both checks below read route calls, and a route the meter
@@ -233,11 +305,12 @@ route_def='def route: "(?:^|[;&|(])[[:space:]]*(?:(?:bash|sh|zsh)[[:space:]]+)?(
 # answer and takes it.
 entry_nudge() {
 	[ -n "$moved_tree" ] || return 0
+	[ -z "$unread" ] || return 0
 
 	# Two directories rather than one name and one suffixed name: sharing a
 	# namespace means a session id ending in `.nudged` silently disarms the
 	# session whose id is its prefix.
-	local root="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/sluice"
+	local root="$state_root"
 	[ -f "$root/nudged/$sid" ] && return 0
 
 	# Whether the session routed is read exactly the way run-stats.sh reads it,
@@ -275,11 +348,7 @@ entry_nudge() {
 
 	mkdir -p "$root/nudged" 2>/dev/null || true
 	: >"$root/nudged/$sid" 2>/dev/null || true
-	refused=1
-	jq -n '{
-		decision: "block",
-		reason: "sluice: this session has changed the tree since it opened and no channel was ever announced, so the work is running with none of the rules that its shape calls for and nothing to meter it from. Invoke the sluice skill now, route what you have been doing, and say which channel it is. If it genuinely changed nothing you own (a scratch file, or an edit that was not yours), say so and stop; this will not ask twice."
-	}'
+	refuse "sluice: this session has changed the tree since it opened and no channel was ever announced, so the work is running with none of the rules that its shape calls for and nothing to meter it from. Invoke the sluice skill now, route what you have been doing, and say which channel it is. If it genuinely changed nothing you own (a scratch file, or an edit that was not yours), say so and stop; this will not ask twice."
 	return 1
 }
 
@@ -306,6 +375,7 @@ fi
 verify_gate() {
 	local channel recorded now
 	[ -n "$moved_tree" ] || return 0
+	[ -z "$unread" ] || return 0
 	[ -f "$transcript" ] || return 0
 
 	# Unparseable lines are dropped for the reason the entry check gives: the
@@ -326,11 +396,7 @@ verify_gate() {
 	[ -f "$moved_tree/.sluice/verified" ] && recorded="$(sed -n '1p' "$moved_tree/.sluice/verified" 2>/dev/null)"
 	[ "$recorded" = "$now" ] && return 0
 
-	refused=1
-	jq -n --arg channel "$channel" '{
-		decision: "block",
-		reason: ("sluice: this \($channel) session has changed the tree and no passing check is recorded against it as it stands now, so the handback would carry a change nothing has proved. Run the check that proves it through the recorder: status.sh verify -- <cmd> (the tests, the build, whatever exercises this change). If no check can cover it (docs, config), record why: status.sh verify --none \"<reason>\". Then hand back.")
-	}'
+	refuse "$(jq -rn --arg channel "$channel" '("sluice: this \($channel) session has changed the tree and no passing check is recorded against it as it stands now, so the handback would carry a change nothing has proved. Run the check that proves it through the recorder: status.sh verify -- <cmd> (the tests, the build, whatever exercises this change). If no check can cover it (docs, config), record why: status.sh verify --none \"<reason>\". Then hand back.")')"
 	return 1
 }
 
@@ -407,13 +473,9 @@ test_gate() {
 
 	# Paths land in a reason the harness prints, so control bytes are stripped
 	# as the run guard strips them from the topic and tree.
-	refused=1
-	jq -n --arg paths "$missing" --arg base "$base" '{
-		decision: "block",
-		reason: ("sluice: this session changed existing tests in a way that asks less of the code (an edited or removed assertion, a deleted test, a skip or focus marker), and nothing records why: "
+	refuse "$(jq -rn --arg paths "$missing" --arg base "$base" '("sluice: this session changed existing tests in a way that asks less of the code (an edited or removed assertion, a deleted test, a skip or focus marker), and nothing records why: "
 			+ ($paths | split("\n") | map(select(. != "") | gsub("[\u0000-\u001f\u007f]"; "")) | join(", "))
-			+ ". A test bent to fit new code proves nothing about it, so each one needs a record against the session base \($base). Prove it fails on the old code: status.sh tests-changed --because \"<the behaviour the change replaces>\" -- <the suite, scoped to these files> (the run is in a scratch worktree of the base, so a node suite usually needs --with node_modules). If it cannot run on the old code, record why: status.sh tests-changed --because \"<the behaviour the change replaces>\" --none \"<why it cannot run on the old code>\". No run can prove a deleted test, so prove the edited ones first, then record each deletion with --none. --only <path> proves or records just those paths, so a fixture that cannot be proved can go to --none --only <fixture> on its own. Then name each changed test, and why it changed, in your reply. The base is where this tree stood when the session opened, so a test that arrived through a merge of another session into this tree since then is listed too. Do not give a reason for a change that is not yours: record it as what it is, status.sh tests-changed --because \"arrived through the merge of <branch>, not from this session\" --none \"not this session to prove\" --only <path>, and name it in your reply as not from this session.")
-	}'
+			+ ". A test bent to fit new code proves nothing about it, so each one needs a record against the session base \($base). Prove it fails on the old code: status.sh tests-changed --because \"<the behaviour the change replaces>\" -- <the suite, scoped to these files> (the run is in a scratch worktree of the base, so a node suite usually needs --with node_modules). If it cannot run on the old code, record why: status.sh tests-changed --because \"<the behaviour the change replaces>\" --none \"<why it cannot run on the old code>\". No run can prove a deleted test, so prove the edited ones first, then record each deletion with --none. --only <path> proves or records just those paths, so a fixture that cannot be proved can go to --none --only <fixture> on its own. Then name each changed test, and why it changed, in your reply. The base is where this tree stood when the session opened, so a test that arrived through a merge of another session into this tree since then is listed too. Do not give a reason for a change that is not yours: record it as what it is, status.sh tests-changed --because \"arrived through the merge of <branch>, not from this session\" --none \"not this session to prove\" --only <path>, and name it in your reply as not from this session.")')"
 	return 1
 }
 
@@ -429,6 +491,12 @@ tree="$run_tree"
 
 run="$(bash "$STATUS" show --json --dir "$tree" 2>/dev/null)" || exit 0
 [ -n "$run" ] || exit 0
+
+# Antigravity fires Stop for each subagent's conversation as well as for the
+# controller's, and only the controller is the one a stall here belongs to.
+if [ "$host" = antigravity ]; then
+	[ -n "$sid" ] && [ "$(printf '%s' "$run" | jq -r '.session // empty' 2>/dev/null)" = "$sid" ] || exit 0
+fi
 
 # One JSON object out, read back with jq: the topic is user text, and word
 # splitting it would truncate at the first space and glob on the rest.
@@ -475,15 +543,11 @@ verdict="$(printf '%s' "$run" | jq -c --argjson now "$(date -u +%s)" --arg tree 
 # anyone into. What replaces it is the step `move` could not take -- the session
 # following the run -- because a controller guarded here is a controller sitting
 # in the tree its own run left.
-refused=1
-printf '%s' "$verdict" | jq 2>/dev/null '{
-	decision: "block",
-	reason: ("sluice: the deep run \(.topic) is \(.progress) done with tasks still to go and nothing marked blocked or paused, so ending the turn here hands a live run back with nothing for your partner to decide. Still open: \(.open)."
+refuse "$(printf '%s' "$verdict" | jq -r 2>/dev/null '("sluice: the deep run \(.topic) is \(.progress) done with tasks still to go and nothing marked blocked or paused, so ending the turn here hands a live run back with nothing for your partner to decide. Still open: \(.open)."
 		+ (if .elsewhere then " The run lives in \(.tree), not in this tree: `move` relocated the run and not this session. If it is yours, move this session into that tree -- the worktree tool in your harness enters one that already exists -- and go on from there." else "" end)
 		+ " Continue: run status.sh ready and dispatch the next wave in this same message. If a task genuinely needs them, mark it: status.sh task <id> --status blocked. If the run has to stand still for a reason, record it: status.sh pause --reason \"<why>\", then say so and stop."
 		+ (if .elsewhere
 		   then " If the run is not yours, it belongs to the session working in \(.tree): say so and stop, rather than closing it from here."
 		   else " If this run is not the work you were asked to do, it was left open: status.sh close."
-		   end))
-}'
+		   end))')"
 exit 0
