@@ -24,7 +24,13 @@ async function logLine(runDir: string, entry: Record<string, unknown>): Promise<
 }
 
 export async function runSetup(input: RunSetupInput): Promise<number> {
-  const deps = input.deps ?? defaultDeps()
+  let deps: Deps
+  try {
+    deps = input.deps ?? defaultDeps()
+  } catch (err) {
+    process.stderr.write(`magpie: ${err instanceof Error ? err.message : String(err)}\n`)
+    return 2
+  }
   // Absolute so target.json and every git call agree on the repo whatever the cwd.
   const repoPath = resolve(input.repoPath)
   // Resolved once so the inside-repo guard checks the same path mkdir creates:

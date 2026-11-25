@@ -959,3 +959,17 @@ test('a re-review lists the files changed since the last review when the new hea
     await rm(magpieHome, { recursive: true, force: true })
   }
 })
+
+test('setup with an unknown MAGPIE_PEER exits 2 naming the providers, without a stack trace', async () => {
+  const cli = new URL('../../bin/magpie.ts', import.meta.url).pathname
+  const proc = Bun.spawn(['bun', cli, 'setup', runDir, '--pr', '1', '--repo', repo], {
+    env: { ...process.env, MAGPIE_PEER: 'gpt' },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const exit = await proc.exited
+  const stderr = await new Response(proc.stderr).text()
+  expect(exit).toBe(2)
+  expect(stderr).toContain('codex, claude, agy')
+  expect(stderr).not.toContain('    at ')
+})

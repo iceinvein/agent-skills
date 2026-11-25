@@ -115,6 +115,15 @@ test('peer-run exits 1 printing the provider stderr line', async () => {
   expect(await new Response(proc.stderr).text()).toContain('boom')
 })
 
+test('a timed-out provider is killed along with the processes it started', async () => {
+  const pidFile = join(await mkdtemp(join(tmpdir(), 'magpie-peer-pid-')), 'child.pid')
+  const bin = await fakeProvider(`sleep 30 &\necho $! > ${pidFile}\nwait`)
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '1' })
+  const childPid = Number(await readFile(pidFile, 'utf8'))
+  expect(() => process.kill(childPid, 0)).toThrow()
+})
+
 test('a provider running past MAGPIE_PEER_TIMEOUT is reported as timed out', async () => {
   const bin = await fakeProvider('sleep 5')
   const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
