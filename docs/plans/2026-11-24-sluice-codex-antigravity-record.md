@@ -54,6 +54,10 @@ bug-hunter on `f4068d9..HEAD` of the stacked branch, run in a scratch worktree (
 - A1: `eval-host.ts` passed the parent's environment to the host, so a run started from a Claude Code session carried `CLAUDE_CODE_SESSION_ID` into codex and agy, and `host.sh` picked claude inside them. Decided as a runner bug (a real host session never has another host's variable): the runner strips every host's session variables. `host.sh`'s order stays. The first full T14 runs had started with this leak, so they were stopped and are rerun after the fix.
 - A2: a global codex install writes `~/.codex/hooks.json` even when `CODEX_HOME` is set, while the state root and `--locate` follow `CODEX_HOME`. Left open for the user at the handback.
 
+## Final review
+
+Integration check over `f4068d9..manifest HEAD`: cleared every cross-task seam, Claude behaviour unchanged, D1-D9 and D11 delivered with every deviation accounted for. Findings: Important 1, `validateManifest` rejected unknown `activation.hooks` keys (would repeat D8's failure for future hook keys), sent to T6's agent. Important 2, hunt A2 (`CODEX_HOME` for a global codex `hooks.json`), to the user. Minor: nested hosts beyond the runner (`host.sh` lets Claude's variable win), to the handback; older CLIs cannot read the per-tool lockfile, for the release notes; the status line's unused `--host` flag and a long comment line, sent to T8's agent; the deferred `deep-channel.md` wrap, left.
+
 ## Findings deferred to another task
 
 - Minor (T10): `skills/sluice/references/deep-channel.md`, the isolate-the-workspace bullet carries one line past the file's wrap width ("path: run every command there, since nothing moves the session for you. Isolating..."). Re-wrap in any later prose touch.
