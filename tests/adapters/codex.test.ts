@@ -196,58 +196,131 @@ const hookedManifest: SkillManifest = {
 
 const foreignHooks = {
   hooks: {
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "guard-bash" }] }],
     SessionStart: [{ hooks: [{ type: "command", command: "orca-start", timeout: 5 }] }],
     Stop: [{ hooks: [{ type: "command", command: "rex-stop" }] }],
   },
 };
 
+const ourSessionStart = {
+  type: "command",
+  command:
+    "echo 'Use the x skill.'; if [ -f '/b/x/scripts/start.sh' ]; then bash '/b/x/scripts/start.sh' --host codex; fi",
+  timeout: 10,
+};
+const ourStop = { type: "command", command: "bash '/b/x/scripts/stop.sh' --host codex", timeout: 10 };
+const bothHooks = { sessionStart: "scripts/start.sh", stop: "scripts/stop.sh" };
+
 const readHooks = () => JSON.parse(readFileSync(join(TMP, ".codex/hooks.json"), "utf-8"));
+const seedHooks = (content: unknown) => {
+  mkdirSync(join(TMP, ".codex"), { recursive: true });
+  writeFileSync(join(TMP, ".codex/hooks.json"), JSON.stringify(content));
+};
 
 test("wiring codex hooks keeps foreign groups and adds ours to SessionStart and Stop", async () => {
-  mkdirSync(join(TMP, ".codex"), { recursive: true });
-  writeFileSync(join(TMP, ".codex/hooks.json"), JSON.stringify(foreignHooks));
-  await wireCodexHooks(join(TMP, ".codex/hooks.json"), "/b/x", "Use the x skill.", {
-    sessionStart: "scripts/start.sh",
-    stop: "scripts/stop.sh",
-  });
+  seedHooks(foreignHooks);
+  await wireCodexHooks(join(TMP, ".codex/hooks.json"), "/b/x", "Use the x skill.", bothHooks);
   expect(readHooks()).toEqual({
     hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "guard-bash" }] }],
       SessionStart: [
         { hooks: [{ type: "command", command: "orca-start", timeout: 5 }] },
+        { hooks: [ourSessionStart] },
+      ],
+      Stop: [{ hooks: [{ type: "command", command: "rex-stop" }] }, { hooks: [ourStop] }],
+    },
+  });
+});
+
+test("wiring codex hooks twice leaves the file as one wiring left it", async () => {
+  seedHooks(foreignHooks);
+  const path = join(TMP, ".codex/hooks.json");
+  await wireCodexHooks(path, "/b/x", "Use the x skill.", bothHooks);
+  await wireCodexHooks(path, "/b/x", "Use the x skill.", bothHooks);
+  expect(readHooks()).toEqual({
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "guard-bash" }] }],
+      SessionStart: [
+        { hooks: [{ type: "command", command: "orca-start", timeout: 5 }] },
+        { hooks: [ourSessionStart] },
+      ],
+      Stop: [{ hooks: [{ type: "command", command: "rex-stop" }] }, { hooks: [ourStop] }],
+    },
+  });
+});
+
+test("rewiring codex hooks removes our hook from an event the manifest no longer lists", async () => {
+  seedHooks(foreignHooks);
+  const path = join(TMP, ".codex/hooks.json");
+  await wireCodexHooks(path, "/b/x", "Use the x skill.", bothHooks);
+  await wireCodexHooks(path, "/b/x", "Use the x skill.", { sessionStart: "scripts/start.sh" });
+  expect(readHooks()).toEqual({
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "guard-bash" }] }],
+      SessionStart: [
+        { hooks: [{ type: "command", command: "orca-start", timeout: 5 }] },
+        { hooks: [ourSessionStart] },
+      ],
+      Stop: [{ hooks: [{ type: "command", command: "rex-stop" }] }],
+    },
+  });
+});
+
+test("rewiring codex hooks replaces only our hook inside a group it shares", async () => {
+  seedHooks({
+    hooks: {
+      Stop: [
         {
+          matcher: "*",
           hooks: [
-            {
-              type: "command",
-              command:
-                "echo 'Use the x skill.'; if [ -f '/b/x/scripts/start.sh' ]; then bash '/b/x/scripts/start.sh' --host codex; fi",
-              timeout: 10,
-            },
+            { type: "command", command: "rex-stop" },
+            { type: "command", command: "bash '/b/x/scripts/old-stop.sh' --host codex", timeout: 10 },
           ],
         },
       ],
+    },
+  });
+  await wireCodexHooks(join(TMP, ".codex/hooks.json"), "/b/x", undefined, { stop: "scripts/stop.sh" });
+  expect(readHooks()).toEqual({
+    hooks: { Stop: [{ matcher: "*", hooks: [{ type: "command", command: "rex-stop" }, ourStop] }] },
+  });
+});
+
+const lookalikeHooks = {
+  hooks: {
+    Stop: [
+      { hooks: [{ type: "command", command: "bash '/b/xy/s.sh'" }] },
+      { hooks: [{ type: "command", command: "bash '/c/b/x/s.sh'" }] },
+    ],
+  },
+};
+
+test("wiring codex hooks leaves foreign hooks that run a sibling or suffix path", async () => {
+  seedHooks(lookalikeHooks);
+  await wireCodexHooks(join(TMP, ".codex/hooks.json"), "/b/x", undefined, { stop: "scripts/stop.sh" });
+  expect(readHooks()).toEqual({
+    hooks: {
       Stop: [
-        { hooks: [{ type: "command", command: "rex-stop" }] },
-        { hooks: [{ type: "command", command: "bash '/b/x/scripts/stop.sh' --host codex", timeout: 10 }] },
+        { hooks: [{ type: "command", command: "bash '/b/xy/s.sh'" }] },
+        { hooks: [{ type: "command", command: "bash '/c/b/x/s.sh'" }] },
+        { hooks: [ourStop] },
       ],
     },
   });
 });
 
-test("wiring codex hooks twice leaves one of ours per event", async () => {
+test("unwiring codex hooks leaves foreign hooks that run a sibling or suffix path", async () => {
+  seedHooks(lookalikeHooks);
   const path = join(TMP, ".codex/hooks.json");
-  const hooks = { sessionStart: "scripts/start.sh", stop: "scripts/stop.sh" };
-  await wireCodexHooks(path, "/b/x", "Use the x skill.", hooks);
-  await wireCodexHooks(path, "/b/x", "Use the x skill.", hooks);
-  const written = readHooks();
-  expect(written.hooks.SessionStart.length).toBe(1);
-  expect(written.hooks.Stop.length).toBe(1);
+  await wireCodexHooks(path, "/b/x", undefined, { stop: "scripts/stop.sh" });
+  await unwireCodexHooks(path, "/b/x");
+  expect(readHooks()).toEqual(lookalikeHooks);
 });
 
 test("unwiring codex hooks removes ours and keeps the foreign groups", async () => {
+  seedHooks(foreignHooks);
   const path = join(TMP, ".codex/hooks.json");
-  mkdirSync(join(TMP, ".codex"), { recursive: true });
-  writeFileSync(path, JSON.stringify(foreignHooks));
-  await wireCodexHooks(path, "/b/x", "Use the x skill.", { sessionStart: "scripts/start.sh", stop: "scripts/stop.sh" });
+  await wireCodexHooks(path, "/b/x", "Use the x skill.", bothHooks);
   await unwireCodexHooks(path, "/b/x");
   expect(readHooks()).toEqual(foreignHooks);
 });

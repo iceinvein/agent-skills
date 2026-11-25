@@ -15,9 +15,11 @@ function shq(s: string): string {
 }
 
 // Our hooks are recognised by the bundle path they run, so a reinstall finds
-// them without a marker field Codex might reject.
+// them without a marker field Codex might reject. Every command we write quotes
+// that path, so the leading quote keeps a foreign command holding it as a
+// suffix from matching, and the trailing / keeps a prefix bundle dir from it.
 function isOurs(hook: CodexHook, bundleDir: string): boolean {
-  return (hook.command ?? "").includes(`${bundleDir}/`);
+  return (hook.command ?? "").includes(shq(`${bundleDir}/`).slice(0, -1));
 }
 
 export async function wireCodexHooks(
@@ -41,16 +43,33 @@ export async function wireCodexHooks(
   // No echo here: Codex reads the Stop hook's stdout as its JSON decision.
   if (hooks.stop) commands.Stop = `bash ${shq(join(bundleDir, hooks.stop))} --host codex`;
 
-  for (const [event, command] of Object.entries(commands)) {
-    const group: CodexHookGroup = { hooks: [{ type: "command", command, timeout: 10 }] };
-    const groups = file.hooks[event] ?? [];
-    const ourIndexes = groups.flatMap((g, i) => ((g.hooks ?? []).some((h) => isOurs(h, bundleDir)) ? [i] : []));
-    if (ourIndexes.length === 0) {
-      file.hooks[event] = [...groups, group];
-      continue;
+  // Events the manifest has dropped are walked too, so a hook an earlier
+  // install wrote does not outlive the script it runs.
+  const events = new Set([...Object.keys(file.hooks), ...Object.keys(commands)]);
+  for (const event of events) {
+    const command = commands[event];
+    const ourHook: CodexHook = { type: "command", command, timeout: 10 };
+    let placed = false;
+    const kept: CodexHookGroup[] = [];
+    for (const group of file.hooks[event] ?? []) {
+      const groupHooks = group.hooks ?? [];
+      if (!groupHooks.some((h) => isOurs(h, bundleDir))) {
+        kept.push(group);
+        continue;
+      }
+      const next: CodexHook[] = [];
+      for (const hook of groupHooks) {
+        if (!isOurs(hook, bundleDir)) next.push(hook);
+        else if (command !== undefined && !placed) {
+          next.push(ourHook);
+          placed = true;
+        }
+      }
+      if (next.length > 0) kept.push({ ...group, hooks: next });
     }
-    const [first, ...rest] = ourIndexes;
-    file.hooks[event] = groups.flatMap((g, i) => (i === first ? [group] : rest.includes(i) ? [] : [g]));
+    if (command !== undefined && !placed) kept.push({ hooks: [ourHook] });
+    if (kept.length > 0) file.hooks[event] = kept;
+    else if ((file.hooks[event] ?? []).length > 0) delete file.hooks[event];
   }
 
   mkdirSync(dirname(hooksPath), { recursive: true });
