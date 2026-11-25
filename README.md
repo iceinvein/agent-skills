@@ -22,10 +22,11 @@ bunx @iceinvein/agent-skills install                         # no args: opens pi
 
 Auto-detects Claude Code, Cursor, Codex, or Gemini CLI. Antigravity is not auto-detected; install for it with `--tool antigravity`. Use `--tool claude` to target one, `-g` to install globally.
 
-sluice runs on Claude Code, Codex and Antigravity, and the installer wires its hooks on each. Two host notes:
+sluice runs on Claude Code, Codex and Antigravity. The installer wires its hooks on each when activation is `global` (the default); a `session` install wires none. Host notes:
 
 - Codex runs the hooks only after you trust them once: open `/hooks` in Codex after installing.
-- Codex draws no status line, so sluice's statusline segment shows on Claude Code and Antigravity only.
+- Codex loads a project install's `.codex/hooks.json` only in a project you have trusted. A `-g` install writes `~/.codex/hooks.json`, which Codex always loads.
+- Codex draws no status line. sluice's statusline segment shows on Claude Code, and on Antigravity for a `-g` install (wired there, not yet confirmed in an interactive session).
 
 ### Claude Code plugin
 
@@ -202,7 +203,7 @@ If a skill declares activation support and you're installing for Claude Code int
 
 ## Supported Tools
 
-Claude Code, Cursor, Codex and Gemini CLI. Most skills install into all four; bug-hunter, magpie, migrate, scope-estimate and test-redundancy-auditor are Claude Code only, and the CLI skips the other tools for them. sluice installs on Claude Code, Codex and Antigravity.
+Claude Code, Cursor, Codex, Gemini CLI and Antigravity. Most skills install into each of them; bug-hunter, magpie, migrate, scope-estimate and test-redundancy-auditor are Claude Code only, and the CLI skips the other tools for them. sluice installs on Claude Code, Codex and Antigravity.
 
 ## How It Works
 
