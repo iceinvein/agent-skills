@@ -10,11 +10,38 @@
 # Reads the harness's session JSON on stdin for `cwd` and `source`, falling back
 # to $PWD when there is none. Always exits 0: a hook that fails is noise in a
 # session that has not started yet.
+#
+# Usage: session-start.sh [--host <claude|codex|antigravity>] [--directive <text>]
+#
+# The installer passes --host, because it knows which host's config it wrote
+# the hook into; without it the host is the one host.sh detects, and a hook
+# with no session variable to detect is a Claude install written before hosts
+# were named. --directive is said ahead of the run, for a host that cannot run
+# an `echo` of its own beside the hook.
 
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 STATUS="$here/status.sh"
+source "$here/host.sh"
+
+host=""
+directive=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--host) host="${2-}"; shift 2 ;;
+		--directive) directive="${2-}"; shift 2 ;;
+		*)
+			echo "session-start.sh: unknown argument '$1'" >&2
+			exit 0
+			;;
+	esac
+done
+[ -n "$host" ] || host="$(sluice_host)"
+[ "$host" = unknown ] && host=claude
+# host.sh reads $HOME bare, and a hook runs wherever the harness was launched,
+# HOME or not; unset, the root is as unreachable as it was before hosts.
+state_root="$(set +u; sluice_state_root "$host")" || exit 0
 
 # Bounded, and skipped on a terminal: the harness closes stdin after the JSON,
 # but a hook that inherits an open, silent stdin would otherwise never return,
@@ -32,6 +59,11 @@ fi
 cwd="$PWD"
 source=""
 sid=""
+# Antigravity names the same fields its own way; renamed here so nothing below
+# knows which host it is answering.
+if [ "$host" = antigravity ] && [ -n "$input" ] && command -v jq >/dev/null 2>&1; then
+	input="$(printf '%s' "$input" | jq -c '{session_id: .conversationId, cwd: (.cwd // .workspacePaths[0]?), transcript_path: .transcriptPath}' 2>/dev/null)" || input=""
+fi
 if [ -n "$input" ] && command -v jq >/dev/null 2>&1; then
 	got="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 	[ -n "$got" ] && cwd="$got"
@@ -56,7 +88,7 @@ stamp_baseline() {
 	tree="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" || return 0
 	[ -n "$tree" ] || return 0
 
-	local dir="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/sluice/stamps"
+	local dir="$state_root/stamps"
 	mkdir -p "$dir" 2>/dev/null || return 0
 
 	# This hook fires again on compact, resume and clear, all carrying the
@@ -130,26 +162,46 @@ stamp_baseline() {
 }
 stamp_baseline "$sid" "$source"
 
+# Claude and Codex add plain stdout to the context; Antigravity adds only the
+# steps it is handed as JSON. Each argument is one message, empty ones dropped.
+say() {
+	local part parts=()
+	for part in "$@"; do
+		[ -n "$part" ] && parts+=("$part")
+	done
+	[ "${#parts[@]}" -gt 0 ] || return 0
+	case "$host" in
+		antigravity)
+			if ! command -v jq >/dev/null 2>&1; then
+				echo "session-start.sh: jq is required to answer antigravity" >&2
+				return 0
+			fi
+			jq -n '{injectSteps: [$ARGS.positional[] | {systemMessage: {systemMessage: .}}]}' --args "${parts[@]}"
+			;;
+		*) printf '%s\n' "${parts[@]}" ;;
+	esac
+}
+
 # No gate of its own beyond the directory existing: status.sh anchors on the
 # main worktree of whatever tree it is given, which is what lets a session
 # opened in a subdirectory or a linked worktree find the run, and on a tree
 # with no run it exits 2 in silence. Once per session start, that is cheap.
-[ -d "$cwd" ] || exit 0
-[ -f "$STATUS" ] || exit 0
+report=""
+if [ -d "$cwd" ] && [ -f "$STATUS" ] &&
+	shown="$(bash "$STATUS" show --dir "$cwd" ${sid:+--session "$sid"} 2>/dev/null)" && [ -n "$shown" ]; then
+	case "$source" in
+		compact | resume | clear)
+			advice="This session's context was summarised, resumed or cleared. Read the run record before the next dispatch and trust the two files over what you remember."
+			;;
+		*)
+			advice="If this run is not the work you were asked to continue, it was left open: close it with status.sh close before starting another."
+			;;
+	esac
+	report="A sluice run is live. Its state, from .sluice/run.json:
 
-shown="$(bash "$STATUS" show --dir "$cwd" ${sid:+--session "$sid"} 2>/dev/null)" || exit 0
-[ -n "$shown" ] || exit 0
+$shown
 
-echo "A sluice run is live. Its state, from .sluice/run.json:"
-echo
-echo "$shown"
-echo
-case "$source" in
-	compact | resume | clear)
-		echo "This session's context was summarised, resumed or cleared. Read the run record before the next dispatch and trust the two files over what you remember."
-		;;
-	*)
-		echo "If this run is not the work you were asked to continue, it was left open: close it with status.sh close before starting another."
-		;;
-esac
+$advice"
+fi
+say "$directive" "$report"
 exit 0
