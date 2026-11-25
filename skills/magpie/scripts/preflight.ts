@@ -12,7 +12,8 @@ export type PreflightResult = {
 }
 
 // The peer provider only powers the optional peer-review stage; a missing one
-// degrades that stage to the Claude subagent fallback rather than blocking the run.
+// degrades that stage to a subagent of the host's own model family rather than
+// blocking the run.
 const OPTIONAL_DEPS: ReadonlySet<keyof Deps> = new Set<keyof Deps>(['codex', 'claude', 'agy'])
 
 export async function preflight(deps: Deps): Promise<PreflightResult> {

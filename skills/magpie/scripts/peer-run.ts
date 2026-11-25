@@ -76,7 +76,10 @@ export async function runPeer(
   const { argv, stdin } = peerArgv(config.provider, config.bin, config.model, prompt)
   let proc: ReturnType<typeof Bun.spawn>
   try {
+    // Its own process group, so a timeout can kill whatever the provider started:
+    // npm-installed codex and claude are node wrappers around the real process.
     proc = Bun.spawn(argv, {
+      detached: true,
       stdin: stdin === null ? 'ignore' : new Blob([stdin]),
       stdout: 'pipe',
       stderr: 'pipe',
@@ -90,12 +93,26 @@ export async function runPeer(
   const timedOut = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => resolve('timeout'), config.timeoutSec * 1000)
   })
+  // The detached group no longer receives the terminal's Ctrl-C, so an interrupt
+  // has to stop the provider by hand or it keeps running and spending tokens.
+  const pid = proc.pid
+  const stopOnInterrupt = (code: number) => () => {
+    process.kill(-pid, 'SIGKILL')
+    process.exit(code)
+  }
+  const onSigint = stopOnInterrupt(130)
+  const onSigterm = stopOnInterrupt(143)
+  process.on('SIGINT', onSigint)
+  process.on('SIGTERM', onSigterm)
   const outcome = await Promise.race([proc.exited, timedOut])
   clearTimeout(timer)
+  process.off('SIGINT', onSigint)
+  process.off('SIGTERM', onSigterm)
   if (outcome === 'timeout') {
-    // A grandchild the provider spawned can hold the pipes open after the kill,
-    // so the pending reads are abandoned rather than awaited.
-    proc.kill('SIGKILL')
+    // A grandchild can hold the pipes open until it is reaped, so the pending
+    // reads are abandoned rather than awaited.
+    process.kill(-proc.pid, 'SIGKILL')
+    await proc.exited
     return { ok: false, error: `timed out after ${config.timeoutSec}s` }
   }
   if (outcome !== 0) {

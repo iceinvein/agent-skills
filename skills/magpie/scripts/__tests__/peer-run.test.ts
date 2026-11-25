@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
 import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +14,13 @@ async function fakeProvider(body: string): Promise<string> {
   await writeFile(bin, `#!/bin/sh\n${body}\n`)
   await chmod(bin, 0o755)
   return bin
+}
+
+// A killed grandchild is reparented and reaped asynchronously, so for a moment it
+// can linger as a zombie; that counts as stopped, since it runs nothing.
+function isRunning(pid: number): boolean {
+  const stat = Bun.spawnSync(['ps', '-o', 'stat=', '-p', String(pid)]).stdout.toString().trim()
+  return stat !== '' && !stat.startsWith('Z')
 }
 
 async function runDirWith(files: Record<string, string>): Promise<string> {
@@ -115,10 +123,39 @@ test('peer-run exits 1 printing the provider stderr line', async () => {
   expect(await new Response(proc.stderr).text()).toContain('boom')
 })
 
+test('a timed-out provider is killed along with the processes it started', async () => {
+  const pidFile = join(await mkdtemp(join(tmpdir(), 'magpie-peer-pid-')), 'child.pid')
+  const bin = await fakeProvider(`sleep 30 &\necho $! > ${pidFile}\nwait`)
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '1' })
+  const childPid = Number(await readFile(pidFile, 'utf8'))
+  expect(isRunning(childPid)).toBe(false)
+})
+
 test('a provider running past MAGPIE_PEER_TIMEOUT is reported as timed out', async () => {
   const bin = await fakeProvider('sleep 5')
   const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
   const result = await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '1' })
   expect(result.ok).toBe(false)
   expect(!result.ok && result.error).toContain('timed out after 1s')
+})
+
+test('SIGTERM to peer-run kills the provider group and exits 143', async () => {
+  const pidFile = join(await mkdtemp(join(tmpdir(), 'magpie-peer-pid-')), 'child.pid')
+  const bin = await fakeProvider(`sleep 30 &\necho $! > ${pidFile}\nwait`)
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  const proc = Bun.spawn(['bun', CLI, 'peer-run', runDir], {
+    env: { ...process.env, MAGPIE_PEER: 'codex', MAGPIE_CODEX_BIN: bin },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const deadline = Date.now() + 5000
+  while (!existsSync(pidFile) || (await readFile(pidFile, 'utf8')).trim() === '') {
+    if (Date.now() > deadline) throw new Error('fake provider never wrote its child pid')
+    await Bun.sleep(20)
+  }
+  const childPid = Number(await readFile(pidFile, 'utf8'))
+  proc.kill('SIGTERM')
+  expect(await proc.exited).toBe(143)
+  expect(isRunning(childPid)).toBe(false)
 })

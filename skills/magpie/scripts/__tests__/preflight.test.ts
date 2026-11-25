@@ -56,3 +56,9 @@ test('the configured peer provider is the optional dependency', async () => {
 test('renderInstallHint has an install line for agy', () => {
   expect(renderInstallHint(['agy'])).toContain('agy:')
 })
+
+test('with no MAGPIE_PEER the codex binary is the optional dependency', async () => {
+  const result = await preflight(defaultDeps({ MAGPIE_CODEX_BIN: 'no-such-codex-bin' }))
+  expect(result.ok).toBe(true)
+  expect(result.missingOptional).toEqual(['codex'])
+})
