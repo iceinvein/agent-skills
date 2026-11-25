@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { preflight } from '../preflight.ts'
+import { defaultDeps, preflight, renderInstallHint } from '../preflight.ts'
 
 test('returns ok when all binaries resolve', async () => {
   const result = await preflight({
@@ -42,4 +42,17 @@ test('renderInstallHint produces a single-line message per missing tool', () => 
   expect(out).toContain('gh:')
   expect(out).toContain('codex:')
   expect(out.split('\n').length).toBeGreaterThanOrEqual(2)
+})
+
+test('the configured peer provider is the optional dependency', async () => {
+  const result = await preflight(
+    defaultDeps({ MAGPIE_PEER: 'claude', MAGPIE_CLAUDE_BIN: 'no-such-claude-bin-789' }),
+  )
+  expect(result.ok).toBe(true)
+  expect(result.missing).toEqual([])
+  expect(result.missingOptional).toEqual(['claude'])
+})
+
+test('renderInstallHint has an install line for agy', () => {
+  expect(renderInstallHint(['agy'])).toContain('agy:')
 })

@@ -1,0 +1,124 @@
+import { expect, test } from 'bun:test'
+import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { peerArgv, peerConfigFromEnv, runPeer } from '../peer-run.ts'
+
+const CLI = new URL('../../bin/magpie.ts', import.meta.url).pathname
+const P = 'review these findings'
+
+async function fakeProvider(body: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'magpie-peer-bin-'))
+  const bin = join(dir, 'fake-codex')
+  await writeFile(bin, `#!/bin/sh\n${body}\n`)
+  await chmod(bin, 0o755)
+  return bin
+}
+
+async function runDirWith(files: Record<string, string>): Promise<string> {
+  const runDir = await mkdtemp(join(tmpdir(), 'magpie-peer-run-'))
+  for (const [name, text] of Object.entries(files)) await writeFile(join(runDir, name), text)
+  return runDir
+}
+
+test('codex preset runs exec with the model and reads the prompt from stdin', () => {
+  expect(peerArgv('codex', 'codex', 'm1', P)).toEqual({
+    argv: ['codex', 'exec', '-m', 'm1', '-'],
+    stdin: P,
+  })
+})
+
+test('codex preset without a model leaves out the -m pair', () => {
+  expect(peerArgv('codex', 'codex', null, P)).toEqual({ argv: ['codex', 'exec', '-'], stdin: P })
+})
+
+test('claude preset runs print mode with the model and reads the prompt from stdin', () => {
+  expect(peerArgv('claude', 'claude', 'm2', P)).toEqual({
+    argv: ['claude', '-p', '--model', 'm2'],
+    stdin: P,
+  })
+})
+
+test('agy preset passes the prompt as an argument and nothing on stdin', () => {
+  expect(peerArgv('agy', 'agy', 'm3', P)).toEqual({
+    argv: ['agy', '-p', P, '--model', 'm3'],
+    stdin: null,
+  })
+})
+
+test('an empty environment configures codex with no model, 600s and the codex binary', () => {
+  expect(peerConfigFromEnv({})).toEqual({ provider: 'codex', model: null, timeoutSec: 600, bin: 'codex' })
+})
+
+test('MAGPIE_PEER, MAGPIE_PEER_MODEL and the provider bin variable pick the peer', () => {
+  expect(
+    peerConfigFromEnv({
+      MAGPIE_PEER: 'agy',
+      MAGPIE_PEER_MODEL: 'm9',
+      MAGPIE_PEER_TIMEOUT: '30',
+      MAGPIE_AGY_BIN: '/opt/agy',
+      MAGPIE_CODEX_BIN: '/opt/codex',
+    }),
+  ).toEqual({ provider: 'agy', model: 'm9', timeoutSec: 30, bin: '/opt/agy' })
+})
+
+test('an unknown MAGPIE_PEER throws naming the known providers', () => {
+  expect(() => peerConfigFromEnv({ MAGPIE_PEER: 'gpt' })).toThrow('codex, claude, agy')
+})
+
+test('a non-positive MAGPIE_PEER_TIMEOUT throws', () => {
+  expect(() => peerConfigFromEnv({ MAGPIE_PEER_TIMEOUT: '0' })).toThrow('MAGPIE_PEER_TIMEOUT')
+})
+
+test('a non-numeric MAGPIE_PEER_TIMEOUT throws', () => {
+  expect(() => peerConfigFromEnv({ MAGPIE_PEER_TIMEOUT: 'soon' })).toThrow('MAGPIE_PEER_TIMEOUT')
+})
+
+test('runPeer writes the provider stdout to peer.out', async () => {
+  const bin = await fakeProvider('cat')
+  const runDir = await runDirWith({ 'peer-prompt.md': 'single batch prompt' })
+  const result = await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin })
+  expect(result).toEqual({ ok: true, outPath: join(runDir, 'peer.out') })
+  expect(await readFile(join(runDir, 'peer.out'), 'utf8')).toBe('single batch prompt')
+})
+
+test('peer-run --batch 2 reads peer-prompt-2.md and writes peer-2.out', async () => {
+  const bin = await fakeProvider('cat')
+  const runDir = await runDirWith({ 'peer-prompt.md': 'wrong', 'peer-prompt-2.md': 'second batch' })
+  const proc = Bun.spawn(['bun', CLI, 'peer-run', runDir, '--batch', '2'], {
+    env: { ...process.env, MAGPIE_PEER: 'codex', MAGPIE_CODEX_BIN: bin },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  expect(await proc.exited).toBe(0)
+  expect(await readFile(join(runDir, 'peer-2.out'), 'utf8')).toBe('second batch')
+})
+
+test('a provider exiting non-zero yields its first stderr line as the error', async () => {
+  const bin = await fakeProvider('echo boom >&2\necho later >&2\nexit 3')
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  const result = await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin })
+  expect(result.ok).toBe(false)
+  expect(!result.ok && result.error).toContain('boom')
+  expect(!result.ok && result.error).not.toContain('later')
+})
+
+test('peer-run exits 1 printing the provider stderr line', async () => {
+  const bin = await fakeProvider('echo boom >&2\nexit 3')
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  const proc = Bun.spawn(['bun', CLI, 'peer-run', runDir], {
+    env: { ...process.env, MAGPIE_PEER: 'codex', MAGPIE_CODEX_BIN: bin },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  expect(await proc.exited).toBe(1)
+  expect(await new Response(proc.stderr).text()).toContain('boom')
+})
+
+test('a provider running past MAGPIE_PEER_TIMEOUT is reported as timed out', async () => {
+  const bin = await fakeProvider('sleep 5')
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  const result = await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '1' })
+  expect(result.ok).toBe(false)
+  expect(!result.ok && result.error).toContain('timed out after 1s')
+})

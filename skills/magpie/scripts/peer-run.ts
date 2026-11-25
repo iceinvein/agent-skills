@@ -1,0 +1,107 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+export type PeerProvider = 'codex' | 'claude' | 'agy'
+
+const PROVIDERS: readonly PeerProvider[] = ['codex', 'claude', 'agy']
+
+const BIN_VARS: Record<PeerProvider, string> = {
+  codex: 'MAGPIE_CODEX_BIN',
+  claude: 'MAGPIE_CLAUDE_BIN',
+  agy: 'MAGPIE_AGY_BIN',
+}
+
+const DEFAULT_TIMEOUT_SEC = 600
+
+export type PeerConfig = { provider: PeerProvider; model: string | null; timeoutSec: number; bin: string }
+
+export function peerConfigFromEnv(env: Record<string, string | undefined>): PeerConfig {
+  const name = env.MAGPIE_PEER || 'codex'
+  const provider = PROVIDERS.find((p) => p === name)
+  if (!provider) {
+    throw new Error(`unknown MAGPIE_PEER ${name} (want one of ${PROVIDERS.join(', ')})`)
+  }
+  let timeoutSec = DEFAULT_TIMEOUT_SEC
+  const rawTimeout = env.MAGPIE_PEER_TIMEOUT
+  if (rawTimeout !== undefined && rawTimeout !== '') {
+    timeoutSec = Number(rawTimeout)
+    if (!Number.isFinite(timeoutSec) || timeoutSec <= 0) {
+      throw new Error(`invalid MAGPIE_PEER_TIMEOUT ${rawTimeout} (want a positive number of seconds)`)
+    }
+  }
+  return {
+    provider,
+    model: env.MAGPIE_PEER_MODEL || null,
+    timeoutSec,
+    bin: env[BIN_VARS[provider]] || provider,
+  }
+}
+
+export function peerArgv(
+  provider: PeerProvider,
+  bin: string,
+  model: string | null,
+  prompt: string,
+): { argv: string[]; stdin: string | null } {
+  if (provider === 'codex') {
+    return { argv: [bin, 'exec', ...(model ? ['-m', model] : []), '-'], stdin: prompt }
+  }
+  if (provider === 'claude') {
+    return { argv: [bin, '-p', ...(model ? ['--model', model] : [])], stdin: prompt }
+  }
+  // agy reads no prompt from stdin, so it goes in as the -p argument.
+  return { argv: [bin, '-p', prompt, ...(model ? ['--model', model] : [])], stdin: null }
+}
+
+export async function runPeer(
+  runDir: string,
+  batch: number | null,
+  env: Record<string, string | undefined>,
+): Promise<{ ok: true; outPath: string } | { ok: false; error: string }> {
+  let config: PeerConfig
+  try {
+    config = peerConfigFromEnv(env)
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+  const suffix = batch === null ? '' : `-${batch}`
+  const promptPath = join(runDir, `peer-prompt${suffix}.md`)
+  const outPath = join(runDir, `peer${suffix}.out`)
+  let prompt: string
+  try {
+    prompt = await readFile(promptPath, 'utf8')
+  } catch (err) {
+    return { ok: false, error: `cannot read ${promptPath}: ${err instanceof Error ? err.message : String(err)}` }
+  }
+  const { argv, stdin } = peerArgv(config.provider, config.bin, config.model, prompt)
+  let proc: ReturnType<typeof Bun.spawn>
+  try {
+    proc = Bun.spawn(argv, {
+      stdin: stdin === null ? 'ignore' : new Blob([stdin]),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+  } catch (err) {
+    return { ok: false, error: `cannot run ${config.bin}: ${err instanceof Error ? err.message : String(err)}` }
+  }
+  const stdoutText = new Response(proc.stdout as ReadableStream).text()
+  const stderrText = new Response(proc.stderr as ReadableStream).text()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), config.timeoutSec * 1000)
+  })
+  const outcome = await Promise.race([proc.exited, timedOut])
+  clearTimeout(timer)
+  if (outcome === 'timeout') {
+    // A grandchild the provider spawned can hold the pipes open after the kill,
+    // so the pending reads are abandoned rather than awaited.
+    proc.kill('SIGKILL')
+    return { ok: false, error: `timed out after ${config.timeoutSec}s` }
+  }
+  if (outcome !== 0) {
+    const firstLine = (await stderrText).split('\n').find((line) => line.trim() !== '')
+    return { ok: false, error: firstLine ?? `${config.bin} exited with code ${outcome}` }
+  }
+  await writeFile(outPath, await stdoutText)
+  return { ok: true, outPath }
+}
