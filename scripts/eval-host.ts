@@ -20,10 +20,10 @@ const RUN_LIMIT_MS = 25 * 60 * 1000;
 const HOSTS = ["codex", "antigravity"] as const;
 type Host = (typeof HOSTS)[number];
 
-const USAGE = `usage: bun run scripts/eval-host.ts --host <codex|antigravity> [--model <m>] [--effort <e>] [--case <glob>] [--runs <n>] [--skill <dir>]
+const USAGE = `usage: bun run scripts/eval-host.ts --host <codex|antigravity> [--model <m>] [--effort <e>] [--case <glob>] [--runs <n>] [--jobs <n>] [--skill <dir>]
 
 Runs every eval case of the skill (default skills/sluice) on the host, grades
-each run with the case's graders, and writes
+each run with the case's graders (up to --jobs runs at once, default 1), and writes
 <skill>/evals/results/host-<host>-<model>-<timestamp>.json.`;
 
 export type ToolCall = { name: string; input: unknown };
@@ -354,10 +354,29 @@ function jsonLines(text: string): Record<string, unknown>[] {
 	});
 }
 
+// A real Codex or Antigravity session never carries another host's session
+// variable, and host.sh picks the host from them: one inherited from the shell
+// that started the runner would make sluice inside the run think it is there.
+const HOST_SESSION_VARIABLES = [
+	"CLAUDE_CODE_SESSION_ID",
+	"CLAUDE_CONFIG_DIR",
+	"CODEX_THREAD_ID",
+	"CODEX_SESSION_ID",
+	"ANTIGRAVITY_CONVERSATION_ID",
+	"SLUICE_HOST",
+];
+
+function hostEnv(): Record<string, string | undefined> {
+	const env = { ...process.env };
+	for (const name of HOST_SESSION_VARIABLES) delete env[name];
+	return env;
+}
+
 async function spawnHost(cmd: string[], cwd: string, stdin: string | undefined) {
 	const proc = Bun.spawn({
 		cmd,
 		cwd,
+		env: hostEnv(),
 		stdin: stdin === undefined ? "ignore" : "pipe",
 		stdout: "pipe",
 		stderr: "pipe",
@@ -538,6 +557,7 @@ type Options = {
 	effort?: string;
 	caseGlob?: string;
 	runs: number;
+	jobs: number;
 };
 
 async function runOnce(opts: Options, manifest: SkillManifest, caseDir: string): Promise<RunResult> {
@@ -585,7 +605,7 @@ function parseArgs(argv: string[]): Options | "help" {
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i];
 		if (arg === "--help" || arg === "-h") return "help";
-		if (!["--host", "--model", "--effort", "--case", "--runs", "--skill"].includes(arg)) {
+		if (!["--host", "--model", "--effort", "--case", "--runs", "--jobs", "--skill"].includes(arg)) {
 			throw new Error(`unknown argument ${arg}`);
 		}
 		const value = argv[++i];
@@ -595,6 +615,8 @@ function parseArgs(argv: string[]): Options | "help" {
 	if (!HOSTS.includes(values.host as Host)) throw new Error("--host must be codex or antigravity");
 	const runs = values.runs === undefined ? 1 : Number(values.runs);
 	if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs must be a positive whole number");
+	const jobs = values.jobs === undefined ? 1 : Number(values.jobs);
+	if (!Number.isInteger(jobs) || jobs < 1) throw new Error("--jobs must be a positive whole number");
 	return {
 		host: values.host as Host,
 		skillDir: resolve(values.skill ?? join(ROOT, "skills", "sluice")),
@@ -602,6 +624,7 @@ function parseArgs(argv: string[]): Options | "help" {
 		effort: values.effort,
 		caseGlob: values.case,
 		runs,
+		jobs,
 	};
 }
 
@@ -639,21 +662,47 @@ async function main(argv: string[]): Promise<number> {
 	const version = hostVersion(opts.host);
 	const date = new Date();
 
-	const results: Record<string, { passRate: number; runs: RunResult[] }> = {};
+	// Every progress line has a slot in case order, filled when its run ends and
+	// printed once every slot before it is, so --jobs changes only how long the
+	// lines take, not what they say or their order.
+	const lines: (string | undefined)[] = [];
+	let printed = 0;
+	const flush = () => {
+		while (printed < lines.length && lines[printed] !== undefined) console.log(lines[printed++]);
+	};
+
 	const skipped: Record<string, string> = {};
+	const pending: { name: string; slot: number; index: number; runs: RunResult[] }[] = [];
+	const runsOf: Record<string, RunResult[]> = {};
 	for (const name of cases) {
 		const reason = skipReason(join(evals, name), opts.host, manifest.name);
 		if (reason !== undefined) {
-			console.log(`${name}: skipped, ${reason}`);
+			lines.push(`${name}: skipped, ${reason}`);
 			skipped[name] = reason;
 			continue;
 		}
-		const runs: RunResult[] = [];
-		for (let i = 1; i <= opts.runs; i++) {
-			const run = await runOnce(opts, manifest, join(evals, name));
-			console.log(`${name} run ${i}/${opts.runs}: ${run.error ? `failed, ${run.error}` : run.score.toFixed(2)}`);
-			runs.push(run);
+		runsOf[name] = [];
+		for (let i = 0; i < opts.runs; i++) {
+			pending.push({ name, slot: lines.length, index: i, runs: runsOf[name] });
+			lines.push(undefined);
 		}
+	}
+	flush();
+
+	let next = 0;
+	const worker = async () => {
+		while (next < pending.length) {
+			const job = pending[next++];
+			const run = await runOnce(opts, manifest, join(evals, job.name));
+			job.runs[job.index] = run;
+			lines[job.slot] = `${job.name} run ${job.index + 1}/${opts.runs}: ${run.error ? `failed, ${run.error}` : run.score.toFixed(2)}`;
+			flush();
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(opts.jobs, pending.length) }, worker));
+
+	const results: Record<string, { passRate: number; runs: RunResult[] }> = {};
+	for (const [name, runs] of Object.entries(runsOf)) {
 		results[name] = { passRate: runs.reduce((sum, r) => sum + r.score, 0) / runs.length, runs };
 	}
 

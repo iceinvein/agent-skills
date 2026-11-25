@@ -199,6 +199,26 @@ describe("transcript.sh", () => {
 		});
 	});
 
+	// One argument left makes `shift 2` fail without shifting, which spun the
+	// argument loop forever; the timeout turns a regression into a failure.
+	describe("an option given as the last argument", () => {
+		for (const [option, args] of [
+			["--host", ["--host"]],
+			["--locate", ["--host", "codex", "--locate"]],
+			["--agents", ["--host", "codex", "--agents"]],
+		] as const) {
+			test(`${option} with no value exits 4 saying it needs a value`, () => {
+				const proc = Bun.spawnSync({
+					cmd: ["bash", TRANSCRIPT, ...args],
+					env: { PATH: process.env.PATH ?? "", HOME: mkdtempSync(join(tmpdir(), "sluice-transcript-home-")) },
+					timeout: 3000,
+				});
+				expect(proc.exitCode).toBe(4);
+				expect(proc.stderr.toString()).toContain(`${option} needs a value`);
+			});
+		}
+	});
+
 	describe("failures", () => {
 		test("a file of only unrecognised lines exits 1 naming the host", () => {
 			const f = fileOf([JSON.stringify({ type: "something_else", payload: {} })]);
