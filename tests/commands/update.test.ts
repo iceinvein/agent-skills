@@ -224,3 +224,49 @@ test("updateSkill reinstalls each tool at its own recorded activation", async ()
     codex: { version: "2.0.0", files: [".agents/skills/z/SKILL.md"], activation: "session" },
   });
 });
+
+test("updateSkill whose new manifest drops claude updates codex and reports claude skipped", async () => {
+  const manifest: SkillManifest = {
+    name: "w",
+    version: "1.0.0",
+    description: "w",
+    author: "iceinvein",
+    type: "prompt",
+    tools: ["claude", "codex"],
+    files: { prompt: "SKILL.md" },
+    install: {
+      claude: { prompt: ".claude/skills/w/SKILL.md" },
+      codex: { prompt: ".agents/skills/w/SKILL.md" },
+    },
+  };
+  const files = new Map([["SKILL.md", "# V1"]]);
+  await installSkill(TMP, manifest, files, ["claude"], undefined, false);
+  await installSkill(TMP, manifest, files, ["codex"], undefined, false);
+
+  const v2Manifest = {
+    ...manifest,
+    version: "2.0.0",
+    tools: ["codex"],
+    install: { codex: { prompt: ".agents/skills/w/SKILL.md" } },
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock(async (url: string) =>
+    String(url).includes("skill.json")
+      ? new Response(JSON.stringify(v2Manifest), { status: 200 })
+      : new Response("# V2", { status: 200 })
+  ) as any;
+  let result;
+  try {
+    result = await updateSkill(TMP, "w");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  expect(result).toEqual({ ok: true, from: "1.0.0", to: "2.0.0", skipped: ["claude"] });
+  expect(readFileSync(join(TMP, ".agents/skills/w/SKILL.md"), "utf-8")).toBe("# V2");
+  expect(existsSync(join(TMP, ".claude/skills/w/SKILL.md"))).toBe(false);
+  const lock = await readLockfile(TMP);
+  expect(lock.skills["w"].tools).toEqual({
+    codex: { version: "2.0.0", files: [".agents/skills/w/SKILL.md"] },
+  });
+});

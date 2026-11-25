@@ -1,4 +1,4 @@
-import { readLockfile, writeLockfile } from "./lockfile";
+import { lowestInstalledVersion, readLockfile, writeLockfile } from "./lockfile";
 import { fetchSkillManifest } from "./github";
 import type { ToolInstallRecord } from "./types";
 
@@ -27,12 +27,10 @@ export async function checkForUpdates(cwd: string): Promise<OutdatedSkill[]> {
         try {
           const result = await fetchSkillManifest(name);
           if (!result.ok) return null;
-          // Tools installed at different times can sit at different versions,
-          // and any one behind the latest is out of date.
+          // Any tool whose version differs from the latest is out of date.
           const records = Object.values(lockfile.skills[name].tools) as ToolInstallRecord[];
-          const versions = [...new Set(records.map((record) => record.version))];
-          const installed = versions.join(", ");
-          if (versions.some((version) => version !== result.manifest.version)) {
+          const installed = lowestInstalledVersion(lockfile.skills[name]);
+          if (records.some((record) => record.version !== result.manifest.version)) {
             return { name, installed, latest: result.manifest.version };
           }
           return null;

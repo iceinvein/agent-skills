@@ -1,13 +1,13 @@
 // src/cli/commands/update.ts
 import { homedir } from "node:os";
-import { readLockfile } from "../lockfile";
+import { lowestInstalledVersion, readLockfile } from "../lockfile";
 import { fetchSkillManifest, fetchAllSkillFiles } from "../github";
 import { removeSkill } from "./remove";
 import { installSkill } from "./install";
 import type { ToolInstallRecord, ToolName } from "../types";
 
 type UpdateResult =
-  | { ok: true; from: string; to: string }
+  | { ok: true; from: string; to: string; skipped: ToolName[] }
   | { ok: false; error: string };
 
 export async function updateSkill(cwd: string, skillName: string): Promise<UpdateResult> {
@@ -19,8 +19,7 @@ export async function updateSkill(cwd: string, skillName: string): Promise<Updat
   }
 
   const records = Object.entries(entry.tools) as [ToolName, ToolInstallRecord][];
-  // Tools installed at different times can sit at different versions.
-  const oldVersion = [...new Set(records.map(([, record]) => record.version))].join(", ");
+  const oldVersion = lowestInstalledVersion(entry);
   const isGlobal = cwd === homedir();
 
   // Fetch latest manifest
@@ -35,22 +34,29 @@ export async function updateSkill(cwd: string, skillName: string): Promise<Updat
     return { ok: false, error: filesResult.error };
   }
 
-  // Remove old installation
-  await removeSkill(cwd, skillName, isGlobal, manifestResult.manifest);
+  // A tool the new manifest dropped is removed with the rest and not
+  // reinstalled; one failed reinstall must not cost the tools after it theirs.
+  const manifest = manifestResult.manifest;
+  const kept = records.filter(([tool]) => manifest.tools.includes(tool));
+  const skipped = records.filter(([tool]) => !manifest.tools.includes(tool)).map(([tool]) => tool);
+
+  await removeSkill(cwd, skillName, isGlobal, manifest);
 
   // Re-install with latest, each tool at the activation it was installed with
-  for (const [tool, record] of records) {
-    const installResult = await installSkill(cwd, manifestResult.manifest, filesResult, [tool], record.activation, isGlobal);
-    if (!installResult.ok) {
-      return { ok: false, error: installResult.error };
-    }
+  const failures: string[] = [];
+  for (const [tool, record] of kept) {
+    const installResult = await installSkill(cwd, manifest, filesResult, [tool], record.activation, isGlobal);
+    if (!installResult.ok) failures.push(installResult.error);
+  }
+  if (failures.length > 0) {
+    return { ok: false, error: failures.join("; ") };
   }
 
-  return { ok: true, from: oldVersion, to: manifestResult.manifest.version };
+  return { ok: true, from: oldVersion, to: manifest.version, skipped };
 }
 
 type UpdateAllResult = Array<
-  | { name: string; ok: true; from: string; to: string }
+  | { name: string; ok: true; from: string; to: string; skipped: ToolName[] }
   | { name: string; ok: false; error: string }
 >;
 

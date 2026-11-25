@@ -25,6 +25,23 @@ function fromPreChangeEntry(entry: PreChangeEntry): LockfileEntry {
   return { installedAt: entry.installedAt, tools };
 }
 
+function compareVersions(a: string, b: string): number {
+  const left = a.split(".").map(Number);
+  const right = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+// Tools installed at different times can sit at different versions; the
+// lowest is the one furthest behind, so it is the one reported.
+export function lowestInstalledVersion(entry: LockfileEntry): string {
+  const versions = (Object.values(entry.tools) as ToolInstallRecord[]).map((record) => record.version);
+  return versions.reduce((lowest, version) => (compareVersions(version, lowest) < 0 ? version : lowest));
+}
+
 export async function readLockfile(cwd: string): Promise<Lockfile> {
   const path = join(cwd, LOCKFILE_NAME);
   const file = Bun.file(path);

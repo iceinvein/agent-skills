@@ -6,7 +6,7 @@ import { getAdapter } from "../adapters";
 import { unwireSessionStartHook, unwireStatusLine } from "../adapters/claude";
 import { unwireCodexHooks } from "../adapters/codex";
 import { unwireAntigravityHooks, unwireAntigravityStatusLine } from "../adapters/antigravity";
-import { resolveInstallConfig, type SkillManifest, type ToolInstallRecord, type ToolName } from "../types";
+import { resolveInstallConfig, type LockfileEntry, type SkillManifest, type ToolInstallRecord, type ToolName } from "../types";
 
 type RemoveResult =
   | { ok: true; removed: string[]; warnings?: string[] }
@@ -47,6 +47,74 @@ function removeFileOrDir(fullPath: string): void {
   }
 }
 
+// Removes what the given records installed without a manifest block to say
+// how: used when the manifest cannot be fetched, and for a tool the manifest
+// no longer lists. Without the block we cannot tell which mcpServers keys
+// inside a shared config file belong to this skill, so those files are never
+// deleted and their mcpServers entries are left alone. The skill's own
+// SessionStart hook carries a `skill` marker on any install since the marker
+// existed (see matchesSkillDirective in ../adapters/claude), so it can be
+// stripped out without the manifest; an entry wired before the marker is only
+// recognised by its directive, which this path does not have, so such an entry
+// survives here. Everything else genuinely owned by the skill (its prompt
+// file, its bundle directory) is still removed.
+async function removeWithoutManifest(
+  cwd: string,
+  skillName: string,
+  tools: LockfileEntry["tools"],
+  reason: string
+): Promise<{ removed: string[]; warnings: string[] }> {
+  const removed: string[] = [];
+  const warnings: string[] = [];
+
+  // Codex and agy hooks live in files no record lists, so they are found by
+  // what they carry: codex's by the bundle path in their command, agy's by the
+  // group named for the skill. The bundle is the directory of a SKILL.md in the
+  // record; a record read from a pre-change lockfile holds every tool's, and a
+  // directory that is not the bundle matches no hook, so each is tried. A codex
+  // install appended to AGENTS.md has no SKILL.md and wires no hooks.
+  const skillDirs = (record: ToolInstallRecord) =>
+    record.files.filter((f) => f.endsWith("SKILL.md")).map((f) => join(cwd, dirname(f)));
+  if (tools.codex) {
+    for (const bundleDir of skillDirs(tools.codex)) {
+      await unwireCodexHooks(join(cwd, ".codex/hooks.json"), bundleDir);
+    }
+  }
+  if (tools.antigravity) {
+    await unwireAntigravityHooks(join(cwd, ".gemini/config/hooks.json"), skillName);
+    await unwireAntigravityHooks(join(cwd, ".agents/hooks.json"), skillName);
+    for (const bundleDir of skillDirs(tools.antigravity)) {
+      await unwireAntigravityStatusLine(join(cwd, ".gemini/antigravity-cli/settings.json"), bundleDir);
+    }
+  }
+
+  const files = [...new Set((Object.values(tools) as ToolInstallRecord[]).flatMap((record) => record.files))];
+  for (const file of files) {
+    if (isSharedConfigFile(file)) {
+      const fullPath = join(cwd, file);
+      if (existsSync(fullPath)) {
+        await unwireSessionStartHook(fullPath, skillName);
+        // The statusLine slot names the skill in the path it points at, so it
+        // can be given back without the manifest. Leaving it would point a
+        // command that runs on every keystroke at a bundle this same loop is
+        // about to delete.
+        await unwireStatusLine(fullPath, skillName);
+      }
+      warnings.push(
+        `${reason}. Left '${file}' in place, removing '${skillName}'s SessionStart hook and status line from it; any MCP server entries it owns were not touched.`
+      );
+      continue;
+    }
+
+    const fullPath = join(cwd, file);
+    if (!existsSync(fullPath)) continue;
+    removeFileOrDir(fullPath);
+    removed.push(file);
+  }
+
+  return { removed, warnings };
+}
+
 export async function removeSkill(
   cwd: string,
   skillName: string,
@@ -67,16 +135,22 @@ export async function removeSkill(
   const manifestResult = manifest ? { ok: true as const, manifest } : await fetchSkillManifest(skillName);
 
   if (manifestResult.ok) {
+    // A tool the manifest no longer lists has no block for its adapter to
+    // remove by, so it goes the way an unreachable manifest's would.
+    const dropped: LockfileEntry["tools"] = {};
     // Use adapters for clean removal
     for (const [tool, record] of records) {
       const adapter = getAdapter(tool);
       const manifest = manifestResult.manifest;
       const rawConfig = manifest.install[tool];
-      const config = rawConfig ? resolveInstallConfig(rawConfig, isGlobal) : undefined;
+      if (!rawConfig) {
+        dropped[tool] = record;
+        continue;
+      }
+      const config = resolveInstallConfig(rawConfig, isGlobal);
       // A record read from a pre-change lockfile lists every tool's files, so
       // the filter still matters: it keeps one adapter off another's paths.
       const toolFiles = record.files.filter((f) => {
-        if (!config) return false;
         if (config.prompt && f === config.prompt) return true;
         if (config.supporting && Object.values(config.supporting).includes(f)) return true;
         // Bundled trees (references/, scripts/) install under bundleRoot but
@@ -88,72 +162,31 @@ export async function removeSkill(
         if (config.mcpServers && (f.includes(".claude/settings") || f.includes(".cursor/mcp") || f.includes(".gemini/settings"))) return true;
         return false;
       });
-      const resolved = config ? { ...manifest, install: { ...manifest.install, [tool]: config } } : manifest;
+      const resolved = { ...manifest, install: { ...manifest.install, [tool]: config } };
       await adapter.remove(cwd, resolved, toolFiles);
     }
 
+    let warnings: string[] = [];
+    if (Object.keys(dropped).length > 0) {
+      ({ warnings } = await removeWithoutManifest(
+        cwd,
+        skillName,
+        dropped,
+        `The manifest no longer lists ${Object.keys(dropped).join(", ")}`
+      ));
+    }
+
     await removeSkillFromLockfile(cwd, skillName);
-    return { ok: true, removed: allFiles };
+    return { ok: true, removed: allFiles, ...(warnings.length > 0 ? { warnings } : {}) };
   }
 
-  // Fallback: the manifest could not be fetched (offline, or the skill was
-  // never published to the GitHub master branch). Without it we cannot tell
-  // which mcpServers keys inside a shared config file belong to this skill,
-  // so those files are never deleted and their mcpServers entries are left
-  // alone. The skill's own SessionStart hook carries a `skill` marker on any
-  // install since the marker existed (see matchesSkillDirective in
-  // ../adapters/claude), so it can be stripped out without the manifest; an
-  // entry wired before the marker is only recognised by its directive, which
-  // this path does not have, so such an entry survives here. Everything else
-  // genuinely owned by the skill (its prompt file, its bundle directory) is
-  // still removed.
-  const removed: string[] = [];
-  const warnings: string[] = [];
-
-  // Codex and agy hooks live in files no record lists, so they are found by
-  // what they carry: codex's by the bundle path in their command, agy's by the
-  // group named for the skill. The bundle is the directory of a SKILL.md in the
-  // record; a record read from a pre-change lockfile holds every tool's, and a
-  // directory that is not the bundle matches no hook, so each is tried. A codex
-  // install appended to AGENTS.md has no SKILL.md and wires no hooks.
-  const skillDirs = (record: ToolInstallRecord) =>
-    record.files.filter((f) => f.endsWith("SKILL.md")).map((f) => join(cwd, dirname(f)));
-  if (entry.tools.codex) {
-    for (const bundleDir of skillDirs(entry.tools.codex)) {
-      await unwireCodexHooks(join(cwd, ".codex/hooks.json"), bundleDir);
-    }
-  }
-  if (entry.tools.antigravity) {
-    await unwireAntigravityHooks(join(cwd, ".gemini/config/hooks.json"), skillName);
-    await unwireAntigravityHooks(join(cwd, ".agents/hooks.json"), skillName);
-    for (const bundleDir of skillDirs(entry.tools.antigravity)) {
-      await unwireAntigravityStatusLine(join(cwd, ".gemini/antigravity-cli/settings.json"), bundleDir);
-    }
-  }
-
-  for (const file of allFiles) {
-    if (isSharedConfigFile(file)) {
-      const fullPath = join(cwd, file);
-      if (existsSync(fullPath)) {
-        await unwireSessionStartHook(fullPath, skillName);
-        // The statusLine slot names the skill in the path it points at, so it
-        // can be given back without the manifest. Leaving it would point a
-        // command that runs on every keystroke at a bundle this same loop is
-        // about to delete.
-        await unwireStatusLine(fullPath, skillName);
-      }
-      warnings.push(
-        `Manifest unavailable (${manifestResult.error}). Left '${file}' in place, removing '${skillName}'s SessionStart hook and status line from it; any MCP server entries it owns were not touched.`
-      );
-      continue;
-    }
-
-    const fullPath = join(cwd, file);
-    if (!existsSync(fullPath)) continue;
-    removeFileOrDir(fullPath);
-    removed.push(file);
-  }
-
+  const { removed, warnings } = await removeWithoutManifest(
+    cwd,
+    skillName,
+    entry.tools,
+    `Manifest unavailable (${manifestResult.error})`
+  );
   await removeSkillFromLockfile(cwd, skillName);
   return { ok: true, removed, ...(warnings.length > 0 ? { warnings } : {}) };
 }
+
