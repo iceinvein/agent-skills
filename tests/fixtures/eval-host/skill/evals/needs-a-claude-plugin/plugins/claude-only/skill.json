@@ -1,0 +1,18 @@
+{
+  "name": "claude-only",
+  "version": "1.0.0",
+  "description": "A helper that installs only on Claude.",
+  "author": "iceinvein",
+  "type": "prompt",
+  "tools": [
+    "claude"
+  ],
+  "files": {
+    "prompt": "SKILL.md"
+  },
+  "install": {
+    "claude": {
+      "prompt": ".claude/skills/claude-only/SKILL.md"
+    }
+  }
+}

@@ -26,6 +26,7 @@
     "skill:audit": "bun run scripts/audit-skills.ts",
     "eval:fresh": "bun run scripts/eval-freshness.ts",
     "eval:plugins": "bun run scripts/eval-plugins.ts",
+    "eval:host": "bun run scripts/eval-host.ts",
     "release": "bash scripts/release.sh"
   },
   "keywords": [

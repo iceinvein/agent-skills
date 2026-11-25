@@ -1,0 +1,18 @@
+{
+  "name": "helper",
+  "version": "1.0.0",
+  "description": "A second skill a case loads beside the router.",
+  "author": "iceinvein",
+  "type": "prompt",
+  "tools": [
+    "codex"
+  ],
+  "files": {
+    "prompt": "SKILL.md"
+  },
+  "install": {
+    "codex": {
+      "prompt": ".agents/skills/helper/SKILL.md"
+    }
+  }
+}
