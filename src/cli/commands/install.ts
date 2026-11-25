@@ -3,7 +3,7 @@ import { resolveInstallConfig, type SkillManifest, type ToolName, type Activatio
 import { getAdapter } from "../adapters";
 import { addSkillToLockfile } from "../lockfile";
 
-type InstallResult =
+export type InstallResult =
   | { ok: true; installed: Record<string, string[]>; skipped: string[] }
   | { ok: false; error: string };
 

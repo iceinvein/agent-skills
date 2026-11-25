@@ -1,0 +1,52 @@
+#!/usr/bin/env bun
+// Stands in for codex exec in the runner's tests: it runs the hooks passed
+// inline with -c exactly as Codex would read them (TOML), writes the fixture
+// rollout where Codex keeps rollouts, and makes the change the rollout records.
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+	console.log("codex-cli 0.0.0-stub");
+	process.exit(0);
+}
+if (process.env.STUB_CODEX_REJECT_TRUST_FLAG) {
+	console.error("error: unexpected argument '--dangerously-bypass-hook-trust' found");
+	process.exit(2);
+}
+if (args[0] !== "exec" || !args.includes("--dangerously-bypass-hook-trust")) {
+	console.error(`stub codex: unexpected arguments ${args.join(" ")}`);
+	process.exit(2);
+}
+
+const session = "01b0c0de-0000-7000-8000-00000000e7a1";
+const cwd = process.cwd();
+const hooks: Record<string, { hooks: { command: string }[] }[]> = {};
+args.forEach((arg, i) => {
+	if (args[i - 1] === "-c" && arg.startsWith("hooks.")) Object.assign(hooks, Bun.TOML.parse(arg).hooks);
+});
+
+function fire(event: string, payload: object) {
+	for (const group of hooks[event] ?? []) {
+		for (const hook of group.hooks) {
+			Bun.spawnSync({ cmd: ["bash", "-c", hook.command], cwd, stdin: Buffer.from(JSON.stringify(payload)) });
+		}
+	}
+}
+
+await Bun.stdin.text();
+if (!process.env.STUB_CODEX_NO_HOOKS) {
+	fire("SessionStart", { session_id: session, cwd, hook_event_name: "SessionStart", source: "startup" });
+}
+console.log(JSON.stringify({ type: "thread.started", thread_id: session }));
+
+const rollout = readFileSync(join(import.meta.dir, "..", "codex-rollout.jsonl"), "utf8").replaceAll("/work/demo", cwd);
+const dir = join(process.env.CODEX_HOME ?? join(process.env.HOME ?? "", ".codex"), "sessions", "2026", "11", "25");
+mkdirSync(dir, { recursive: true });
+writeFileSync(join(dir, `rollout-2026-11-25T10-00-00-${session}.jsonl`), rollout);
+writeFileSync(join(cwd, "notes.md"), "lane: fast\n");
+
+if (!process.env.STUB_CODEX_NO_HOOKS) {
+	fire("Stop", { session_id: session, cwd, hook_event_name: "Stop", stop_hook_active: false });
+}
+console.log(JSON.stringify({ type: "turn.completed" }));
