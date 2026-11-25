@@ -1,10 +1,12 @@
 import { existsSync, statSync, unlinkSync, rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { readLockfile, removeSkillFromLockfile } from "../lockfile";
 import { fetchSkillManifest } from "../github";
 import { getAdapter } from "../adapters";
 import { unwireSessionStartHook, unwireStatusLine } from "../adapters/claude";
-import { resolveInstallConfig, type ToolName } from "../types";
+import { unwireCodexHooks } from "../adapters/codex";
+import { unwireAntigravityHooks, unwireAntigravityStatusLine } from "../adapters/antigravity";
+import { resolveInstallConfig, type SkillManifest, type ToolInstallRecord, type ToolName } from "../types";
 
 type RemoveResult =
   | { ok: true; removed: string[]; warnings?: string[] }
@@ -20,6 +22,9 @@ const SHARED_CONFIG_FILES = new Set([
   ".claude/settings.local.json",
   ".cursor/mcp.json",
   ".gemini/settings.json",
+  ".codex/hooks.json",
+  ".agents/hooks.json",
+  ".gemini/config/hooks.json",
 ]);
 
 function isSharedConfigFile(relPath: string): boolean {
@@ -42,7 +47,12 @@ function removeFileOrDir(fullPath: string): void {
   }
 }
 
-export async function removeSkill(cwd: string, skillName: string, isGlobal: boolean): Promise<RemoveResult> {
+export async function removeSkill(
+  cwd: string,
+  skillName: string,
+  isGlobal: boolean,
+  manifest?: SkillManifest
+): Promise<RemoveResult> {
   const lockfile = await readLockfile(cwd);
   const entry = lockfile.skills[skillName];
 
@@ -50,17 +60,22 @@ export async function removeSkill(cwd: string, skillName: string, isGlobal: bool
     return { ok: false, error: `Skill '${skillName}' is not installed` };
   }
 
+  const records = Object.entries(entry.tools) as [ToolName, ToolInstallRecord][];
+  const allFiles = [...new Set(records.flatMap(([, record]) => record.files))];
+
   // Fetch manifest to know how to clean up (MCP entries, etc.)
-  const manifestResult = await fetchSkillManifest(skillName);
+  const manifestResult = manifest ? { ok: true as const, manifest } : await fetchSkillManifest(skillName);
 
   if (manifestResult.ok) {
     // Use adapters for clean removal
-    for (const tool of entry.tools) {
-      const adapter = getAdapter(tool as ToolName);
+    for (const [tool, record] of records) {
+      const adapter = getAdapter(tool);
       const manifest = manifestResult.manifest;
-      const rawConfig = manifest.install[tool as ToolName];
+      const rawConfig = manifest.install[tool];
       const config = rawConfig ? resolveInstallConfig(rawConfig, isGlobal) : undefined;
-      const toolFiles = entry.files.filter((f) => {
+      // A record read from a pre-change lockfile lists every tool's files, so
+      // the filter still matters: it keeps one adapter off another's paths.
+      const toolFiles = record.files.filter((f) => {
         if (!config) return false;
         if (config.prompt && f === config.prompt) return true;
         if (config.supporting && Object.values(config.supporting).includes(f)) return true;
@@ -78,7 +93,7 @@ export async function removeSkill(cwd: string, skillName: string, isGlobal: bool
     }
 
     await removeSkillFromLockfile(cwd, skillName);
-    return { ok: true, removed: entry.files };
+    return { ok: true, removed: allFiles };
   }
 
   // Fallback: the manifest could not be fetched (offline, or the skill was
@@ -95,7 +110,28 @@ export async function removeSkill(cwd: string, skillName: string, isGlobal: bool
   const removed: string[] = [];
   const warnings: string[] = [];
 
-  for (const file of entry.files) {
+  // Codex and agy hooks live in files no record lists, so they are found by
+  // what they carry: codex's by the bundle path in their command, agy's by the
+  // group named for the skill. The bundle is the directory of a SKILL.md in the
+  // record; a record read from a pre-change lockfile holds every tool's, and a
+  // directory that is not the bundle matches no hook, so each is tried. A codex
+  // install appended to AGENTS.md has no SKILL.md and wires no hooks.
+  const skillDirs = (record: ToolInstallRecord) =>
+    record.files.filter((f) => f.endsWith("SKILL.md")).map((f) => join(cwd, dirname(f)));
+  if (entry.tools.codex) {
+    for (const bundleDir of skillDirs(entry.tools.codex)) {
+      await unwireCodexHooks(join(cwd, ".codex/hooks.json"), bundleDir);
+    }
+  }
+  if (entry.tools.antigravity) {
+    await unwireAntigravityHooks(join(cwd, ".gemini/config/hooks.json"), skillName);
+    await unwireAntigravityHooks(join(cwd, ".agents/hooks.json"), skillName);
+    for (const bundleDir of skillDirs(entry.tools.antigravity)) {
+      await unwireAntigravityStatusLine(join(cwd, ".gemini/antigravity-cli/settings.json"), bundleDir);
+    }
+  }
+
+  for (const file of allFiles) {
     if (isSharedConfigFile(file)) {
       const fullPath = join(cwd, file);
       if (existsSync(fullPath)) {

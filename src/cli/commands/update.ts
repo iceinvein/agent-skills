@@ -4,7 +4,7 @@ import { readLockfile } from "../lockfile";
 import { fetchSkillManifest, fetchAllSkillFiles } from "../github";
 import { removeSkill } from "./remove";
 import { installSkill } from "./install";
-import type { ToolName } from "../types";
+import type { ToolInstallRecord, ToolName } from "../types";
 
 type UpdateResult =
   | { ok: true; from: string; to: string }
@@ -18,9 +18,9 @@ export async function updateSkill(cwd: string, skillName: string): Promise<Updat
     return { ok: false, error: `Skill '${skillName}' is not installed` };
   }
 
-  const oldVersion = entry.version;
-  const tools = entry.tools;
-  const activation = entry.activation;
+  const records = Object.entries(entry.tools) as [ToolName, ToolInstallRecord][];
+  // Tools installed at different times can sit at different versions.
+  const oldVersion = [...new Set(records.map(([, record]) => record.version))].join(", ");
   const isGlobal = cwd === homedir();
 
   // Fetch latest manifest
@@ -36,12 +36,14 @@ export async function updateSkill(cwd: string, skillName: string): Promise<Updat
   }
 
   // Remove old installation
-  await removeSkill(cwd, skillName, isGlobal);
+  await removeSkill(cwd, skillName, isGlobal, manifestResult.manifest);
 
-  // Re-install with latest
-  const installResult = await installSkill(cwd, manifestResult.manifest, filesResult, tools as ToolName[], activation, isGlobal);
-  if (!installResult.ok) {
-    return { ok: false, error: installResult.error };
+  // Re-install with latest, each tool at the activation it was installed with
+  for (const [tool, record] of records) {
+    const installResult = await installSkill(cwd, manifestResult.manifest, filesResult, [tool], record.activation, isGlobal);
+    if (!installResult.ok) {
+      return { ok: false, error: installResult.error };
+    }
   }
 
   return { ok: true, from: oldVersion, to: manifestResult.manifest.version };

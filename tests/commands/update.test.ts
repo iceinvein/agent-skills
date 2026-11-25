@@ -48,7 +48,7 @@ test("updateSkill re-installs with latest content", async () => {
   expect(content).toBe("# V2 Content");
 
   const lock = await readLockfile(TMP);
-  expect(lock.skills["design-review"].version).toBe("2.0.0");
+  expect(lock.skills["design-review"].tools.claude?.version).toBe("2.0.0");
 
   globalThis.fetch = originalFetch;
 });
@@ -139,7 +139,7 @@ test("lockfile persists activation through install (baseline for update flow)", 
 
   await installSkill(TMP, manifest, files, ["claude"], "global", false);
   const lock = await readLockfile(TMP);
-  expect(lock.skills["terse"].activation).toBe("global");
+  expect(lock.skills["terse"].tools.claude?.activation).toBe("global");
 });
 
 test("updateSkill of a global install rewrites the files under the global paths", async () => {
@@ -178,4 +178,49 @@ test("updateSkill of a global install rewrites the files under the global paths"
 
   expect(readFileSync(join(TMP, ".alt/skills/x/SKILL.md"), "utf-8")).toBe("# V2");
   expect(existsSync(join(TMP, ".claude/skills/x"))).toBe(false);
+});
+
+test("updateSkill reinstalls each tool at its own recorded activation", async () => {
+  const manifest: SkillManifest = {
+    name: "z",
+    version: "1.0.0",
+    description: "z",
+    author: "iceinvein",
+    type: "prompt",
+    tools: ["claude", "codex"],
+    files: { prompt: "SKILL.md" },
+    install: {
+      claude: { prompt: ".claude/skills/z/SKILL.md" },
+      codex: { prompt: ".agents/skills/z/SKILL.md", bundleRoot: ".agents/skills/z" },
+    },
+    activation: {
+      modes: ["session", "global"],
+      default: "global",
+      claudeHookDirective: "Use z.",
+      hooks: { sessionStart: "scripts/session-start.sh" },
+    },
+  };
+  const files = new Map([["SKILL.md", "# V1"]]);
+  await installSkill(TMP, manifest, files, ["claude"], "global", false);
+  await installSkill(TMP, manifest, files, ["codex"], "session", false);
+
+  const v2Manifest = { ...manifest, version: "2.0.0" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock(async (url: string) =>
+    String(url).includes("skill.json")
+      ? new Response(JSON.stringify(v2Manifest), { status: 200 })
+      : new Response("# V2", { status: 200 })
+  ) as any;
+  try {
+    const result = await updateSkill(TMP, "z");
+    expect(result.ok).toBe(true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const lock = await readLockfile(TMP);
+  expect(lock.skills["z"].tools).toEqual({
+    claude: { version: "2.0.0", files: [".claude/skills/z/SKILL.md", ".claude/settings.json"], activation: "global" },
+    codex: { version: "2.0.0", files: [".agents/skills/z/SKILL.md"], activation: "session" },
+  });
 });

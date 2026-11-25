@@ -26,7 +26,6 @@ export async function installSkill(
   }
 
   const installed: Record<string, string[]> = {};
-  const allFiles: string[] = [];
 
   for (const tool of compatibleTools) {
     const adapter = getAdapter(tool);
@@ -36,16 +35,12 @@ export async function installSkill(
       : manifest;
     const toolFiles = await adapter.install(cwd, resolved, files, activation);
     installed[tool] = toolFiles;
-    allFiles.push(...toolFiles);
+    await addSkillToLockfile(cwd, manifest.name, tool, {
+      version: manifest.version,
+      files: toolFiles,
+      ...(activation !== undefined ? { activation } : {}),
+    });
   }
-
-  await addSkillToLockfile(cwd, manifest.name, {
-    version: manifest.version,
-    tools: compatibleTools,
-    installedAt: new Date().toISOString(),
-    files: allFiles,
-    ...(activation !== undefined ? { activation } : {}),
-  });
 
   return { ok: true, installed, skipped };
 }

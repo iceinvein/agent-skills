@@ -239,3 +239,92 @@ test("removeSkill of a global install deletes the global bundle and runs its pos
     restoreFetch();
   }
 });
+
+const multiHostManifest: SkillManifest = {
+  name: "sluice",
+  version: "1.0.0",
+  description: "Routes work by change shape",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["claude", "codex", "antigravity"],
+  files: { prompt: "SKILL.md" },
+  bundle: { include: ["scripts"] },
+  install: {
+    claude: { prompt: ".claude/skills/sluice/SKILL.md", bundleRoot: ".claude/skills/sluice" },
+    codex: { prompt: ".agents/skills/sluice/SKILL.md", bundleRoot: ".agents/skills/sluice" },
+    antigravity: {
+      prompt: ".agents/skills/sluice/SKILL.md",
+      bundleRoot: ".agents/skills/sluice",
+      global: {
+        prompt: ".gemini/antigravity-cli/skills/sluice/SKILL.md",
+        bundleRoot: ".gemini/antigravity-cli/skills/sluice",
+      },
+    },
+  },
+  activation: {
+    modes: ["session", "global"],
+    default: "global",
+    claudeHookDirective: "Pick a channel.",
+    claudeHookScript: "scripts/session-start.sh",
+    claudeStopScript: "scripts/stop-guard.sh",
+    hooks: { sessionStart: "scripts/session-start.sh", stop: "scripts/stop-guard.sh", statusline: "scripts/statusline.sh" },
+  },
+};
+
+const multiHostFiles = new Map([
+  ["SKILL.md", "# Sluice"],
+  ["scripts/session-start.sh", "#!/usr/bin/env bash\necho start\n"],
+  ["scripts/stop-guard.sh", "#!/usr/bin/env bash\necho stop\n"],
+  ["scripts/statusline.sh", "#!/usr/bin/env bash\necho line\n"],
+]);
+
+async function installOnEachHost(): Promise<void> {
+  for (const tool of ["claude", "codex", "antigravity"] as const) {
+    await installSkill(TMP, multiHostManifest, multiHostFiles, [tool], "global", false);
+  }
+}
+
+test("removeSkill of a skill installed on claude, codex and antigravity leaves no skill file and no hook entry", async () => {
+  await installOnEachHost();
+
+  const result = await removeSkill(TMP, "sluice", false, multiHostManifest);
+  expect(result.ok).toBe(true);
+
+  expect(existsSync(join(TMP, ".claude/skills/sluice"))).toBe(false);
+  expect(existsSync(join(TMP, ".agents/skills/sluice"))).toBe(false);
+  expect(await Bun.file(join(TMP, ".claude/settings.json")).text()).not.toContain("skills/sluice/");
+  expect(await Bun.file(join(TMP, ".codex/hooks.json")).text()).not.toContain("skills/sluice/");
+  expect(await Bun.file(join(TMP, ".agents/hooks.json")).json()).toEqual({});
+});
+
+test("fallback remove path drops the codex hook entries and the antigravity group", async () => {
+  await installOnEachHost();
+  const restoreFetch = mockManifestFetchFailure();
+
+  try {
+    const result = await removeSkill(TMP, "sluice", false);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+  }
+
+  expect(await Bun.file(join(TMP, ".codex/hooks.json")).text()).not.toContain("skills/sluice/");
+  expect(await Bun.file(join(TMP, ".agents/hooks.json")).json()).toEqual({});
+});
+
+test("fallback remove path of a global antigravity install drops its hooks group and status line", async () => {
+  await installSkill(TMP, multiHostManifest, multiHostFiles, ["antigravity"], "global", true);
+  const settingsPath = join(TMP, ".gemini/antigravity-cli/settings.json");
+  expect((await Bun.file(settingsPath).json()).statusLine).toBeDefined();
+  const restoreFetch = mockManifestFetchFailure();
+
+  try {
+    const result = await removeSkill(TMP, "sluice", true);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+  }
+
+  expect(await Bun.file(join(TMP, ".gemini/config/hooks.json")).json()).toEqual({});
+  expect((await Bun.file(settingsPath).json()).statusLine).toBeUndefined();
+});
