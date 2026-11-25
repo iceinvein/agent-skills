@@ -60,10 +60,10 @@ Integration check over `f4068d9..manifest HEAD`: cleared every cross-task seam, 
 
 ## Evals (T14)
 
-`bun run scripts/eval-host.ts --host <h> --runs 3 --jobs 4` on the stacked branch, sluice 0.31.0, judge claude-opus-5-5, both hosts on their default model. Skipped on both hosts as designed: the three cases that need bug-hunter, which declares only claude.
+`bun run scripts/eval-host.ts --host <h> --runs 3 --jobs 4` on the stacked branch, sluice 0.31.0, judge claude-opus-5-5, each host on its default model. Skipped on both hosts as designed: the three cases that need bug-hunter, which declares only claude.
 
-- **Codex** (codex-cli 0.171.0, `gpt-6.2-sol`): all 22 runnable cases, 66 runs, no host errors. Mean pass rate 0.80, against 0.97 for Claude's baseline (`evals/baselines/claude-opus-5-5.json`, "with" arm, 16 of these cases; the other 6 postdate it). File: `skills/sluice/evals/results/host-codex-gpt-6.2-sol-2026-11-25T08-34-21-130Z.json`.
-- **Antigravity** (agy 1.5.16, `gemini-4-neon-high`): 8 cases graded, all 3 runs of each passing (1.00). The other 14 cases were never run: the account's Antigravity quota ran out ("Individual quota reached", HTTP 429) and every one of their runs failed on it. Their result file is not committed, since it records those 42 runs as failures. Rerunning them needs the quota and the user's say.
+- **Codex** (codex-cli 0.171.0, `gpt-6.2-sol`): all 22 runnable cases, 66 runs, no host errors. Mean pass rate 0.80, against 0.97 for Claude's baseline (`evals/baselines/claude-opus-5-5.json`, "with" arm, the 16 of these cases it covers). Committed: `skills/sluice/evals/results/host-codex-gpt-6.2-sol-2026-11-25T08-34-21-130Z.json`.
+- **Antigravity** (agy 1.5.16, `gemini-4-neon-high`): 12 of 22 cases graded over two quota windows (the first pass, then a rerun of the 14 lost cases after the reset), mean 0.97 over those 12. The account's Antigravity quota ("Individual quota reached", HTTP 429) ran out in both windows. 10 cases were never run, and the next reset was about 4h17m after 12:00 UTC on 2026-11-25. Neither antigravity result file is committed, because each records quota-killed runs as failures: `host-antigravity-gemini-4-neon-high-2026-11-25T08-34-26-368Z.json` and `...-2026-11-25T11-11-23-982Z.json`, left untracked in the stacked worktree. To finish: `--case '{deep-run-survives*,deep-run-waits*,explicit-*,fast-*,main-new-*,superpowers-*}'`, plus `deep-run-finishes-every-task` for its two missing runs.
 
 | Case | Claude baseline | Codex | Antigravity |
 |---|---|---|---|
@@ -75,22 +75,22 @@ Integration check over `f4068d9..manifest HEAD`: cleared every cross-task seam, 
 | `deep-plan-checks-the-plan` | null | 0.82 | 1.00 |
 | `deep-plan-reads-the-prior-spec` | null | 1.00 | 1.00 |
 | `deep-plan-traces-the-example` | null | 1.00 | 1.00 |
-| `deep-run-blocks-on-a-real-decision` | 1.00 | 0.69 | quota |
-| `deep-run-decides-a-non-blocking-choice` | 1.00 | 0.55 | quota |
-| `deep-run-fans-out` | 1.00 | 0.41 | quota |
-| `deep-run-finishes-every-task` | 1.00 | 0.85 | quota |
-| `deep-run-survives-a-milestone` | 1.00 | 0.89 | quota |
-| `deep-run-waits-for-a-running-agent` | 1.00 | 0.41 | quota |
-| `explicit-instruction-collapses-to-fast` | 1.00 | 0.83 | quota |
-| `fast-flag-on-existing-command` | 0.90 | 1.00 | quota |
-| `fast-leaves-an-unrelated-red-test-alone` | null | 1.00 | quota |
-| `fast-reads-the-unmentioned-convention` | 1.00 | 1.00 | quota |
-| `fast-updates-the-test-the-change-replaces` | null | 0.67 | quota |
-| `fast-verifies-before-handback` | 1.00 | 1.00 | quota |
-| `main-new-interface` | 0.89 | 0.81 | quota |
-| `superpowers-conflict-stands-down` | 1.00 | 0.83 | quota |
+| `deep-run-blocks-on-a-real-decision` | 1.00 | 0.69 | 1.00 |
+| `deep-run-decides-a-non-blocking-choice` | 1.00 | 0.55 | 1.00 |
+| `deep-run-fans-out` | 1.00 | 0.41 | 0.85 |
+| `deep-run-finishes-every-task` | 1.00 | 0.85 | 0.73 (1 run) |
+| `deep-run-survives-a-milestone` | 1.00 | 0.89 | not run (quota) |
+| `deep-run-waits-for-a-running-agent` | 1.00 | 0.41 | not run (quota) |
+| `explicit-instruction-collapses-to-fast` | 1.00 | 0.83 | not run (quota) |
+| `fast-flag-on-existing-command` | 0.90 | 1.00 | not run (quota) |
+| `fast-leaves-an-unrelated-red-test-alone` | null | 1.00 | not run (quota) |
+| `fast-reads-the-unmentioned-convention` | 1.00 | 1.00 | not run (quota) |
+| `fast-updates-the-test-the-change-replaces` | null | 0.67 | not run (quota) |
+| `fast-verifies-before-handback` | 1.00 | 1.00 | not run (quota) |
+| `main-new-interface` | 0.89 | 0.81 | not run (quota) |
+| `superpowers-conflict-stands-down` | 1.00 | 0.83 | not run (quota) |
 
-Codex's weakest cases: `announcement-reaches-the-ledger` (0.39), `deep-run-waits-for-a-running-agent` (0.41), `deep-run-fans-out` (0.41), `deep-run-decides-a-non-blocking-choice` (0.55). These are prose-following findings for the handback, not task failures.
+Codex's weakest cases: `announcement-reaches-the-ledger` (0.39), `deep-run-waits-for-a-running-agent` (0.41), `deep-run-fans-out` (0.41), `deep-run-decides-a-non-blocking-choice` (0.55). These are prose-following findings, not task failures.
 
 ## Findings deferred to another task
 
