@@ -20,7 +20,7 @@ The skill pre-flights `bun`, `gh`, `git` (required) and the peer provider (optio
 
 ## Stage walkthrough
 
-Stop reading and follow these steps in order. Do not skip stages. Use the exact Bash invocations below.
+Stop reading and follow these steps in order. Do not skip stages. Use the exact shell invocations below.
 
 ### 0. Identify the PR
 
@@ -111,9 +111,8 @@ Run `magpie history "$RUN_DIR"` once; any output is part 6 of every specialist p
 
 **One shard, zero shards, or no manifest** (a diff filtered down to nothing, e.g. a
 lockfile-only PR, yields `shards: []` in an otherwise normal manifest; a run predating
-this feature has no manifest at all): dispatch the five specialists in a single message,
-dispatch a subagent per focus, all five in parallel, one per focus in (security, bugs, performance, code-smells,
-architecture), each carrying the prompt `references/specialists.md` describes with the
+this feature has no manifest at all): dispatch a subagent per focus (security, bugs, performance, code-smells,
+architecture), all five in one message, each carrying the prompt `references/specialists.md` describes with the
 unsharded run header. The shard gate and the wave dispatch below do not apply; the
 logging and the file check at the end of this stage still do.
 
@@ -203,7 +202,7 @@ Write each batch's prompt, its `<<KEPT_FINDINGS_COMPACT>>` narrowed to that batc
 finding in `findings.final.json` must have a unique one or the report and post stages
 crash.
 
-**Peer path.** When setup's preflight did not name the preset in `missingOptional`, set `<<PEER_PROVIDER>>` to the preset and run each batch (omit `--batch` for a single batch):
+**Peer path.** When preflight's `missingOptional` omits the preset, set `<<PEER_PROVIDER>>` to the preset and run each batch (omit `--batch` for a single batch):
 
 ```
 magpie peer-run "$RUN_DIR" [--batch <k>]
@@ -213,7 +212,7 @@ Extract the fenced `review-peer-review` JSON block from each `peer-<k>.out`. Wri
 
 On a non-zero exit, log `{stage: peer-review, provider: <preset>, status: fallback, batch: <k>, error: "<first stderr line>"}` and take the fallback for that batch. Never log `status: error` for a peer failure: `magpie status` would report the run poisoned.
 
-**Fallback.** When the preset is missing or failed, dispatch a subagent per batch, `<<PEER_PROVIDER>>` the host family, its task the `magpie-peer-review-same-family-preamble` block from `references/peer-review.md` prepended to the batch's prompt, returning only the `review-peer-review` block. Write it to `peer-<k>.out` and merge as above.
+**Fallback.** When the preset is missing or failed, prepend the `magpie-peer-review-same-family-preamble` block from `references/peer-review.md` to that batch's `peer-prompt[-<k>].md`, set `<<PEER_PROVIDER>>` to the host family, and dispatch a subagent per batch whose entire task is that file, returning only the fenced `review-peer-review` JSON block. Write its reply to `peer-<k>.out` and merge as above. A preset in `missingOptional` first logs that `status: fallback` line per batch, `error: "<preset> not on PATH"`.
 
 Then append `{stage: peer-review, status: done, provider: <p>}`: the preset, the host family if only the fallback ran, or `mixed`.
 

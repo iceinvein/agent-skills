@@ -607,3 +607,8 @@ test('only the Hosts section names a host-specific subagent type', async () => {
     expect(await readFile(ref(name), 'utf8')).not.toContain('general-purpose')
   }
 })
+
+test('stage 7 fallback prepends the same-family preamble to the batch prompt file', async () => {
+  const section = await skillSection('### 7. Peer review')
+  expect(section).toMatch(/prepend the `magpie-peer-review-same-family-preamble`[^\n]*peer-prompt/)
+})
