@@ -39,7 +39,10 @@ export async function wireAntigravityHooks(
     group.SessionStart = [{ type: "command", command, timeout: 10 }];
   }
   if (hooks.stop) {
-    const command = `bash ${shq(join(bundleDir, hooks.stop))} --host antigravity`;
+    // Guarded as the claude adapter's Stop hook is: a bundle that moved makes
+    // the hook a no-op rather than a 127 on every turn.
+    const script = shq(join(bundleDir, hooks.stop));
+    const command = `if [ -f ${script} ]; then bash ${script} --host antigravity; fi`;
     group.Stop = [{ type: "command", command, timeout: 10 }];
   }
   // A manifest that no longer lists either script must not leave the group an

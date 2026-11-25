@@ -164,7 +164,13 @@ test("a global install writes the sluice hook group beside a foreign group and l
           timeout: 10,
         },
       ],
-      Stop: [{ type: "command", command: `bash '${bundle}/scripts/stop-guard.sh' --host antigravity`, timeout: 10 }],
+      Stop: [
+        {
+          type: "command",
+          command: `if [ -f '${bundle}/scripts/stop-guard.sh' ]; then bash '${bundle}/scripts/stop-guard.sh' --host antigravity; fi`,
+          timeout: 10,
+        },
+      ],
     },
   });
 });
@@ -190,7 +196,13 @@ test("a project install writes its hooks into the project's .agents/hooks.json a
           timeout: 10,
         },
       ],
-      Stop: [{ type: "command", command: `bash '${bundle}/scripts/stop-guard.sh' --host antigravity`, timeout: 10 }],
+      Stop: [
+        {
+          type: "command",
+          command: `if [ -f '${bundle}/scripts/stop-guard.sh' ]; then bash '${bundle}/scripts/stop-guard.sh' --host antigravity; fi`,
+          timeout: 10,
+        },
+      ],
     },
   });
   expect(existsSync(join(TMP, GLOBAL_HOOKS))).toBe(false);
