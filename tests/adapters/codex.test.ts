@@ -355,3 +355,64 @@ test("removing a codex skill unwires its hooks", async () => {
   await codexAdapter.remove(TMP, hookedManifest, installed);
   expect(readHooks()).toEqual({});
 });
+
+// CODEX_HOME is read from the environment, so each test sets it to a temp dir
+// (or clears it) and puts back whatever the shell running the suite had.
+async function withCodexHome(value: string | undefined, run: () => Promise<void>): Promise<void> {
+  const saved = process.env.CODEX_HOME;
+  if (value === undefined) delete process.env.CODEX_HOME;
+  else process.env.CODEX_HOME = value;
+  try {
+    await run();
+  } finally {
+    if (saved === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = saved;
+  }
+}
+
+test("a global codex install with CODEX_HOME set wires hooks into CODEX_HOME/hooks.json", async () => {
+  const codexHome = join(TMP, "codex-home");
+  await withCodexHome(codexHome, async () => {
+    await codexAdapter.install(TMP, hookedManifest, skillFiles(), "global", true);
+  });
+  expect(JSON.parse(readFileSync(join(codexHome, "hooks.json"), "utf-8")).hooks.Stop[0].hooks[0].command).toBe(
+    `if [ -f '${join(TMP, ".agents/skills/x")}/scripts/stop.sh' ]; then bash '${join(TMP, ".agents/skills/x")}/scripts/stop.sh' --host codex; fi`
+  );
+  expect(existsSync(join(TMP, ".codex/hooks.json"))).toBe(false);
+});
+
+test("removing a global codex install with CODEX_HOME set unwires CODEX_HOME/hooks.json", async () => {
+  const codexHome = join(TMP, "codex-home");
+  await withCodexHome(codexHome, async () => {
+    const installed = await codexAdapter.install(TMP, hookedManifest, skillFiles(), "global", true);
+    await codexAdapter.remove(TMP, hookedManifest, installed, true);
+  });
+  expect(JSON.parse(readFileSync(join(codexHome, "hooks.json"), "utf-8"))).toEqual({});
+});
+
+test("a project codex install with CODEX_HOME set still wires the project's .codex/hooks.json", async () => {
+  const codexHome = join(TMP, "codex-home");
+  await withCodexHome(codexHome, async () => {
+    await codexAdapter.install(TMP, hookedManifest, skillFiles(), "global", false);
+  });
+  expect(readHooks().hooks.Stop.length).toBe(1);
+  expect(existsSync(join(codexHome, "hooks.json"))).toBe(false);
+});
+
+test("a global codex install without CODEX_HOME wires hooks into cwd/.codex/hooks.json", async () => {
+  await withCodexHome(undefined, async () => {
+    await codexAdapter.install(TMP, hookedManifest, skillFiles(), "global", true);
+  });
+  expect(readHooks().hooks.Stop.length).toBe(1);
+});
+
+test("removing a global codex install after CODEX_HOME was set unwires cwd/.codex/hooks.json", async () => {
+  let installed: string[] = [];
+  await withCodexHome(undefined, async () => {
+    installed = await codexAdapter.install(TMP, hookedManifest, skillFiles(), "global", true);
+  });
+  await withCodexHome(join(TMP, "codex-home"), async () => {
+    await codexAdapter.remove(TMP, hookedManifest, installed, true);
+  });
+  expect(readHooks()).toEqual({});
+});
