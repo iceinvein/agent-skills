@@ -22,6 +22,11 @@ bunx @iceinvein/agent-skills install                         # no args: opens pi
 
 Auto-detects Claude Code, Cursor, Codex, or Gemini CLI. Antigravity is not auto-detected; install for it with `--tool antigravity`. Use `--tool claude` to target one, `-g` to install globally.
 
+sluice runs on Claude Code, Codex and Antigravity, and the installer wires its hooks on each. Two host notes:
+
+- Codex runs the hooks only after you trust them once: open `/hooks` in Codex after installing.
+- Codex draws no status line, so sluice's statusline segment shows on Claude Code and Antigravity only.
+
 ### Claude Code plugin
 
 Each skill is also a plugin in the `iceinvein-skills` marketplace:
@@ -130,7 +135,7 @@ Skills that shape how work gets done rather than analyzing code.
 
 | Skill | What it does |
 |-------|--------------|
-| **sluice** | Routes work by change shape into four channels (`bypass`, `fast`, `main`, `deep`) and applies only the rules each channel needs, so a one-line fix does not pay the cost of a multi-subsystem build. Eight rules live as one-liners in the router; the full treatment sits in references read only on friction. Each run closes with a ledger read out of the session transcript: elapsed, tools, tokens, and what every dispatched agent cost. Claude Code only. Conflicts with the superpowers plugin, which requires its own fixed pipeline up front for anything that adds to or changes what the software does, not just code edits; disable superpowers before installing. |
+| **sluice** | Routes work by change shape into four channels (`bypass`, `fast`, `main`, `deep`) and applies only the rules each channel needs, so a one-line fix does not pay the cost of a multi-subsystem build. Eight rules live as one-liners in the router; the full treatment sits in references read only on friction. Each run closes with a ledger read out of the session transcript: elapsed, tools, tokens, and what every dispatched agent cost. Runs on Claude Code, Codex and Antigravity. Conflicts with the superpowers plugin, which requires its own fixed pipeline up front for anything that adds to or changes what the software does, not just code edits; disable superpowers before installing. |
 
 ### Orchestration
 
@@ -197,7 +202,7 @@ If a skill declares activation support and you're installing for Claude Code int
 
 ## Supported Tools
 
-Claude Code, Cursor, Codex and Gemini CLI. Most skills install into all four; bug-hunter, magpie, migrate, scope-estimate, sluice and test-redundancy-auditor are Claude Code only, and the CLI skips the other tools for them.
+Claude Code, Cursor, Codex and Gemini CLI. Most skills install into all four; bug-hunter, magpie, migrate, scope-estimate and test-redundancy-auditor are Claude Code only, and the CLI skips the other tools for them. sluice installs on Claude Code, Codex and Antigravity.
 
 ## How It Works
 
