@@ -198,7 +198,7 @@ test('a provider that exits 0 but leaves a child holding its output returns its 
 
 test('a provider that exits 0 does not leave the child it started running', async () => {
   const pidFile = join(await mkdtemp(join(tmpdir(), 'magpie-peer-pid-')), 'child.pid')
-  const bin = await fakeProvider(`sleep 20 &\necho $! > ${pidFile}\nexit 0`)
+  const bin = await fakeProvider(`sleep 20 >/dev/null 2>&1 &\necho $! > ${pidFile}\nexit 0`)
   const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
   await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '2' })
   const childPid = Number(await readFile(pidFile, 'utf8'))
