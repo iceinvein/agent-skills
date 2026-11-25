@@ -1,6 +1,6 @@
 import { test, expect, beforeEach, afterEach } from "bun:test";
 import { codexAdapter } from "../../src/cli/adapters/codex";
-import { mkdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SkillManifest } from "../../src/cli/types";
 
@@ -81,4 +81,80 @@ test("remove strips section from AGENTS.md", async () => {
   const content = readFileSync(join(TMP, "AGENTS.md"), "utf-8");
   expect(content).not.toContain("agent-skills:start:design-review");
   expect(content).not.toContain("# Design Review");
+});
+
+const skillManifest: SkillManifest = {
+  name: "x",
+  version: "1.0.0",
+  description: "Skill directory",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["codex"],
+  files: { prompt: "SKILL.md" },
+  bundle: { include: ["bin", "references", "install.sh", "uninstall.sh"] },
+  install: {
+    codex: {
+      prompt: ".agents/skills/x/SKILL.md",
+      bundleRoot: ".agents/skills/x",
+      postinstall: "install.sh",
+      postremove: "uninstall.sh",
+    },
+  },
+};
+
+// The scripts write their markers through a relative path, so a marker lands
+// one level above the bundle only when the script runs with bundleRoot as cwd.
+const skillFiles = () =>
+  new Map<string, string>([
+    ["SKILL.md", "# X skill"],
+    ["install.sh", "#!/usr/bin/env bash\ntouch ../installed.marker\n"],
+    ["uninstall.sh", "#!/usr/bin/env bash\ntouch ../removed.marker\n"],
+    ["bin/tool", "#!/usr/bin/env bash\necho tool\n"],
+    ["references/a.md", "# Reference A"],
+  ]);
+
+test("install writes a codex skill's prompt into its skill directory", async () => {
+  await codexAdapter.install(TMP, skillManifest, skillFiles());
+  expect(readFileSync(join(TMP, ".agents/skills/x/SKILL.md"), "utf-8")).toBe("# X skill");
+});
+
+test("install writes a codex skill's bundle under bundleRoot and returns every written path", async () => {
+  const installed = await codexAdapter.install(TMP, skillManifest, skillFiles());
+  expect(readFileSync(join(TMP, ".agents/skills/x/references/a.md"), "utf-8")).toBe("# Reference A");
+  expect(readFileSync(join(TMP, ".agents/skills/x/bin/tool"), "utf-8")).toBe("#!/usr/bin/env bash\necho tool\n");
+  expect([...installed].sort()).toEqual([
+    ".agents/skills/x/SKILL.md",
+    ".agents/skills/x/bin/tool",
+    ".agents/skills/x/install.sh",
+    ".agents/skills/x/references/a.md",
+    ".agents/skills/x/uninstall.sh",
+  ]);
+});
+
+test("install makes a codex skill's bin file executable", async () => {
+  await codexAdapter.install(TMP, skillManifest, skillFiles());
+  expect(statSync(join(TMP, ".agents/skills/x/bin/tool")).mode & 0o111).not.toBe(0);
+});
+
+test("install runs a codex skill's postinstall from its bundleRoot", async () => {
+  await codexAdapter.install(TMP, skillManifest, skillFiles());
+  expect(existsSync(join(TMP, ".agents/skills/installed.marker"))).toBe(true);
+});
+
+test("install of a codex skill directory creates no AGENTS.md", async () => {
+  await codexAdapter.install(TMP, skillManifest, skillFiles());
+  expect(existsSync(join(TMP, "AGENTS.md"))).toBe(false);
+});
+
+test("remove runs a codex skill's postremove from its bundleRoot", async () => {
+  const installed = await codexAdapter.install(TMP, skillManifest, skillFiles());
+  await codexAdapter.remove(TMP, skillManifest, installed);
+  expect(existsSync(join(TMP, ".agents/skills/removed.marker"))).toBe(true);
+});
+
+test("remove deletes a codex skill's directory", async () => {
+  const installed = await codexAdapter.install(TMP, skillManifest, skillFiles());
+  expect(existsSync(join(TMP, ".agents/skills/x"))).toBe(true);
+  await codexAdapter.remove(TMP, skillManifest, installed);
+  expect(existsSync(join(TMP, ".agents/skills/x"))).toBe(false);
 });
