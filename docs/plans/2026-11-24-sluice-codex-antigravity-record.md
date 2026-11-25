@@ -29,6 +29,8 @@ Task 1 did not block: an Antigravity subagent's Stop carries its own `conversati
 
 Still unverified: agy's statusLine stdin. Headless mode never runs the status line, so it is left to the hunt, in an interactive agy session.
 
+Ground Rules amended mid-run (T10 and T11 stopped on it, correctly): changing sluice's shipped files requires `bun run eval:plugins` and committing the refreshed case-local copies, and a bump also commits `.claude-plugin/marketplace.json`, matching the repo's last sluice bump (`e81ecd3`). The plan's Touches never listed these. Fresh worktrees also need `bun install` in `skills/magpie`.
+
 ## Findings deferred to another task
 
 None yet.

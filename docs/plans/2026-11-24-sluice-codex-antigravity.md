@@ -18,6 +18,8 @@
 - Stage only the paths in the task's Touches; never `git add -A` or `git add .`.
 - Match the surrounding file: `src/` and `tests/` use double quotes, semicolons and tabs or spaces as the file already does; `skills/sluice/scripts/*.sh` are bash with `set -uo pipefail` and tabs.
 - No new dependencies.
+- A task that changes any file sluice ships (SKILL.md, `references/`, `scripts/`, `skill.json`) runs `bun run eval:plugins` and commits the refreshed copies under `skills/sluice/evals/*/plugins/sluice/` with its own work; those copies count as part of every such task's Touches. A version bump also commits the `.claude-plugin/marketplace.json` line that `bun run build:index` rewrites, as `chore(sluice): 0.29.0` (`e81ecd3`) did.
+- A fresh worktree needs `bun install` at the repo root and in `skills/magpie`, or the magpie tests fail to load. Concurrent worktrees can make a first `bun test` run show load failures that a rerun clears; rerun once before reading a failure as real.
 - Host versions this plan is written against: codex-cli 0.171.0, agy 1.5.16 (both installed on this machine).
 - Real transcripts copied into fixtures are cut to the lines a test needs, and every user prompt, message text and path is replaced with invented text. No content from the user's own sessions lands in the repo.
 - Work branch: `feat/sluice-codex-antigravity`, from local master. Task 13 alone goes on `feat/sluice-codex-antigravity-manifest`, branched from the work branch after Task 12. Task 14 runs on that stacked branch.
