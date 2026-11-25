@@ -52,7 +52,7 @@ T13 keeps `postinstall` in the codex and antigravity blocks although `postinstal
 bug-hunter on `f4068d9..HEAD` of the stacked branch, run in a scratch worktree (`.claude/worktrees/sluice-codex-antigravity-hunt/.bug-hunter/2026-11-25-sluice-codex-antigravity/`): 1 bug, 2 ambiguities, 4 covered; full suite green with `CLAUDE_CODE_SESSION_ID` unset.
 - B1: `transcript.sh` hangs on `--host`/`--locate`/`--agents` with no value. Sent to T5's agent, test-first, with the repro promoted.
 - A1: `eval-host.ts` passed the parent's environment to the host, so a run started from a Claude Code session carried `CLAUDE_CODE_SESSION_ID` into codex and agy, and `host.sh` picked claude inside them. Decided as a runner bug (a real host session never has another host's variable): the runner strips every host's session variables. `host.sh`'s order stays. The first full T14 runs had started with this leak, so they were stopped and are rerun after the fix.
-- A2: a global codex install writes `~/.codex/hooks.json` even when `CODEX_HOME` is set, while the state root and `--locate` follow `CODEX_HOME`. Left open for the user at the handback.
+- A2: a global codex install writes `~/.codex/hooks.json` even when `CODEX_HOME` is set, while the state root and `--locate` follow `CODEX_HOME`. The user chose to follow `CODEX_HOME`: task 17 passes `isGlobal` down to the adapters (optional trailing argument), a global codex install wires `$CODEX_HOME/hooks.json` when set, and a global remove unwires both that and `<home>/.codex/hooks.json` so a changed `CODEX_HOME` orphans nothing (`effdbc0`, `5315ed7`, reviewed).
 
 ## Final review
 
