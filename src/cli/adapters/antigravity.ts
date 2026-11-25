@@ -161,7 +161,7 @@ export const antigravityAdapter: Adapter = {
         // Guarded as the hooks are, and as claude.ts guards its status line:
         // this one runs on every redraw.
         const script = shq(join(bundleDir, hooks.statusline));
-        const command = `if [ -f ${script} ]; then bash ${script} --host antigravity; fi`;
+        const command = `if [ -f ${script} ]; then bash ${script}; fi`;
         await wireAntigravityStatusLine(join(cwd, SETTINGS_PATH), command);
       }
     }
