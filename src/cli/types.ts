@@ -21,7 +21,12 @@ export type ActivationConfig = {
   // keys, statusLine is a single slot, so it is claimed only when empty and
   // given back on removal; one already configured is never touched.
   claudeStatuslineScript?: string;
+  // Bundle-relative scripts for hosts other than Claude, each resolved against
+  // that host's own bundleRoot.
+  hooks?: { sessionStart?: string; stop?: string; statusline?: string };
 };
+
+const HOST_HOOK_KEYS = ["sessionStart", "stop", "statusline"] as const;
 
 export type McpServerConfig = {
   command: string;
@@ -220,6 +225,28 @@ export function validateManifest(data: unknown): ValidationResult {
             error: `'activation.${field}' is resolved against 'install.claude.bundleRoot', which is not set`,
           };
         }
+      }
+    }
+
+    if (a.hooks !== undefined) {
+      if (typeof a.hooks !== "object" || a.hooks === null || Array.isArray(a.hooks)) {
+        return { ok: false, error: "'activation.hooks' must be an object" };
+      }
+      for (const [key, value] of Object.entries(a.hooks as Record<string, unknown>)) {
+        if (!HOST_HOOK_KEYS.includes(key as (typeof HOST_HOOK_KEYS)[number])) {
+          return { ok: false, error: `Unknown key 'activation.hooks.${key}'` };
+        }
+        if (typeof value !== "string") {
+          return { ok: false, error: `'activation.hooks.${key}' must be a string` };
+        }
+      }
+      // Same silent no-op as the claude scripts above: with no host bundle to
+      // resolve against, the install would wire none of these hooks.
+      const hostHasBundleRoot = Object.entries(d.install as Record<string, any>).some(
+        ([tool, config]) => tool !== "claude" && config?.bundleRoot !== undefined,
+      );
+      if (!hostHasBundleRoot) {
+        return { ok: false, error: "'activation.hooks' is resolved against a tool's 'bundleRoot', and none is set" };
       }
     }
   }
