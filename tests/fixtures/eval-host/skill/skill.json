@@ -5,7 +5,8 @@
   "author": "iceinvein",
   "type": "prompt",
   "tools": [
-    "codex"
+    "codex",
+    "antigravity"
   ],
   "files": {
     "prompt": "SKILL.md"
@@ -17,6 +18,10 @@
   },
   "install": {
     "codex": {
+      "prompt": ".agents/skills/fixture-router/SKILL.md",
+      "bundleRoot": ".agents/skills/fixture-router"
+    },
+    "antigravity": {
       "prompt": ".agents/skills/fixture-router/SKILL.md",
       "bundleRoot": ".agents/skills/fixture-router"
     }

@@ -244,7 +244,8 @@ describe("the runner", () => {
 	function dryRun(
 		env: Record<string, string> = {},
 		prepare: { skill?: (dir: string) => void; home?: (dir: string) => void } = {},
-		args: string[] = []
+		args: string[] = [],
+		host = "codex"
 	) {
 		const skill = join(temp("eval-host-skill-"), "fixture-router");
 		cpSync(SKILL, skill, { recursive: true });
@@ -252,7 +253,7 @@ describe("the runner", () => {
 		const home = temp("eval-host-home-");
 		prepare.home?.(home);
 		const proc = Bun.spawnSync({
-			cmd: ["bun", "run", RUNNER, "--host", "codex", "--skill", skill, ...args],
+			cmd: ["bun", "run", RUNNER, "--host", host, "--skill", skill, ...args],
 			cwd: ROOT,
 			env: {
 				PATH: `${join(FIXTURES, "stub")}:${process.env.PATH ?? ""}`,
@@ -291,6 +292,32 @@ describe("the runner", () => {
 		]);
 		expect(notes.runs[0].score).toBe(0.8);
 		expect(notes.passRate).toBe(0.8);
+	});
+
+	test("a stub agy run is graded from its transcript, its hooks run by sluice's own SessionStart script", () => {
+		const scripts = join(ROOT, "skills", "sluice", "scripts");
+		const run = dryRun(
+			{},
+			{
+				skill: (dir) => {
+					for (const script of ["session-start.sh", "host.sh", "tree-snapshot.sh"]) {
+						cpSync(join(scripts, script), join(dir, "scripts", script));
+					}
+				},
+			},
+			[],
+			"antigravity"
+		);
+		expect(run.code).toBe(0);
+		expect(existsSync(join(run.home, ".gemini/sluice/stamps/7c1e0000-0000-4000-8000-00000000e7a1"))).toBe(true);
+		expect(run.files[0]).toStartWith("host-antigravity-gemini-test-");
+		expect(run.result.hostVersion).toBe("agy 0.0.0-stub");
+		expect(run.result.cases["writes-the-notes"].runs[0].graders).toEqual([
+			{ grader: "notes-name-the-lane", pass: true, weight: 2 },
+			{ grader: "router-fired", pass: true, weight: 1 },
+			{ grader: "says-deep", pass: false, weight: 1 },
+			{ grader: "scaffold-kept", pass: true, weight: 1 },
+		]);
 	});
 
 	test("a case with no case.yaml is run and graded", () => {

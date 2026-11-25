@@ -43,6 +43,10 @@ D6 refinement, decided from a live transcript check rather than taken back to th
 
 T9 edited `src/cli/update-check.ts` outside its Touches (it read the removed `entry.version`), and changed more lockfile-shape assertions than the plan named, all pinning the flat shape D11 replaces. Pre-existing bug T9 surfaced and left alone (outside this plan): remove without a manifest deletes the whole `AGENTS.md` for a codex append-style install, because the file is recorded as a skill file. Raise it with the user at the handback. Update: T9's review round 2 found T9's refactor made `update` reach the same path, so T9 now protects `AGENTS.md` (added to `SHARED_CONFIG_FILES`, only the skill's marked section is cut), which also fixes the pre-existing offline-remove case.
 
+Finding against T12, surfaced by the T14 smoke run: the runner looked for agy's result as `{"type":"result","conversation_id"}`, but agy emits `{"event":"result","result":{"conversation_id"}}`. The antigravity path had no stub. Sent back to T12 with a stub agy. The Codex smoke run (`bypass-question-stays-silent`, 1 run) graded 1.00.
+
+T13 keeps `postinstall` in the codex and antigravity blocks although `postinstall.sh` exits silently there (it reads Claude's `settings.json`), as the plan's text asked; accepted at review. The Antigravity status line stays unverified until an interactive session, and the README says so.
+
 ## Findings deferred to another task
 
 - Minor (T10): `skills/sluice/references/deep-channel.md`, the isolate-the-workspace bullet carries one line past the file's wrap width ("path: run every command there, since nothing moves the session for you. Isolating..."). Re-wrap in any later prose touch.
