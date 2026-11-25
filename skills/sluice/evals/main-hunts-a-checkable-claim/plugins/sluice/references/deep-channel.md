@@ -423,9 +423,12 @@ down to a single question is still a stop.
 
 **Write the answers down before Task 1's first edit, in the tree the work runs
 in.** The order on the instruction that follows the stop: cut the worktree
-first, when that was the answer, through the harness's worktree tool, which
-puts this session inside it: everything below is issued from there, and issued
-from the main tree instead it lands in the tree the work is not in. A fresh
+first, when that was the answer, as the Worktree row of the `## Hosts` table in
+SKILL.md says. Where that is the harness's own worktree tool, it puts this
+session inside it; where it is `git worktree add`, the session stays where it
+was, so work from that path. Either way everything below is issued from the
+worktree, and issued from the main tree instead it lands in the tree the work
+is not in. A fresh
 worktree branches from the remote's default branch, so nothing uncommitted or
 unpushed in the main tree comes across, and `docs/` may not exist there yet.
 Move the design and plan into it yourself, each into its own directory since
@@ -571,12 +574,14 @@ reads the run state rather than the plan: it sees what has actually landed.
 - **The flip runs alone.** Nothing goes concurrent with the task carrying
   `Flips`. The invariant it establishes is what later tasks are checked
   against, and whatever landed beside it was checked against nothing.
-- Isolate the workspace before a multi-task plan: the harness's worktree
-  tool, not `git worktree` yourself. That tool moves this session into the
+- Isolate the workspace before a multi-task plan, as the Worktree row of the
+  `## Hosts` table in SKILL.md says. Where the host has a worktree tool, use
+  it, not `git worktree` yourself. That tool moves this session into the
   worktree, which `git worktree add` does not: cut by hand, the files are
   isolated and the session is still in the tree they came from, so every bare
   `git`, build and test command you run lands in the wrong one. Enter it by
-  path if it already exists. Isolating through the harness's tool puts this
+  path if it already exists. Where it is `git worktree add`, work from that
+  path: run every command there, since nothing moves the session for you. Isolating through the harness's tool puts this
   session in worktree mode, which by the cap above makes concurrent
   implementers serial for the whole run, so pre-flight's workspace question
   says so in the option text. Implementing straight onto main or
@@ -704,8 +709,7 @@ something stronger would be promising what is already in use. What a tier buys
 is a dispatch. The one effort rule that holds across all of them is that a
 review never runs below the effort that built the task, so tiers 1 and 2 over
 an `Effort: low` task go out at this session's effort rather than on
-`sluice-implementer-low` (`sluice:sluice-implementer-low` under a Claude Code
-plugin install).
+the low-effort row of `## Hosts`.
 
 **Where the repo carries review tiering of its own, this table governs.** It is
 the more specific of the two: wired into `Flips`, the `Effort` marks and the

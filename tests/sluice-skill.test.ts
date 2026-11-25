@@ -214,6 +214,27 @@ describe("sluice effort routing", () => {
 		expect(row).toBeDefined();
 		expect(row).toContain("sluice-implementer-low");
 		expect(row).toContain('reasoning_effort: "low"');
+		expect(row).toContain('fork_turns: "none"');
+	});
+
+	test("the Effort: low dispatch rule points at the Hosts low-effort row", () => {
+		const bullet = section(DEEP, "Dispatch rules")
+			.split("\n- ")
+			.find((b) => /Effort: low/.test(b));
+		expect(bullet).toBeDefined();
+		expect(bullet).toContain("low-effort row of the `## Hosts` table");
+	});
+
+	// Codex and the Antigravity controller cut with `git worktree add`, which
+	// leaves the session where it was, so the rule has to say to work from the path.
+	test("isolating the workspace follows the Hosts worktree row and works from a hand-cut path", () => {
+		const bullet = section(DEEP, "Dispatch rules")
+			.split("\n- ")
+			.find((b) => b.startsWith("Isolate the workspace"));
+		expect(bullet).toBeDefined();
+		const flatBullet = (bullet as string).replace(/\s+/g, " ");
+		expect(flatBullet).toContain("Worktree row of the `## Hosts` table");
+		expect(flatBullet).toMatch(/where it is `git worktree add`, work from that path/i);
 	});
 
 	test("the Hosts table names each host's question tool", () => {

@@ -32,8 +32,9 @@ Two subsystems is `main`; the third is what makes it `deep`.
 pre-flight together before Task 1. A stop ends your turn.
 
 A choice that is your partner's to make goes to them through the question tool
-(`## Hosts` names it per host) wherever the harness has it, at a stop or between them: options to pick from,
-your recommendation first, not a paragraph or a lettered list to reply to.
+(`## Hosts` names it per host) wherever the harness has it, at a stop or
+between them: options to pick from, your recommendation first, not a paragraph
+or a lettered list to reply to.
 Asking is not itself a stop, however many options it carried, because the
 answer comes back to you and the run never left your hands. So at a stop, ask
 with the tool, then end the turn once the answers are in.
