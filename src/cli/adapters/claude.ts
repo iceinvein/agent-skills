@@ -435,6 +435,9 @@ export const claudeAdapter: Adapter = {
     }
 
     // Remove prompt and supporting files
+    // A supporting file such as .claude/agents/x.md never passes bundleRoot's
+    // parent, so without .claude and cwd as stops the walk would delete them
+    // whenever they happened to be empty.
     const stops = [join(cwd, ".claude"), cwd];
     if (config.bundleRoot) stops.push(join(cwd, config.bundleRoot, ".."));
     removeInstalledFiles(cwd, installedFiles, stops, new Set([".claude/settings.json"]));
