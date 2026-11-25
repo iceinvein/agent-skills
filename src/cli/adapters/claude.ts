@@ -1,24 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, rmSync, rmdirSync, statSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ActivationMode, SkillManifest } from "../types";
-
-function shouldBeExecutable(relPath: string, content: string): boolean {
-  if (relPath.endsWith(".sh")) return true;
-  if (relPath.startsWith("bin/") || relPath.includes("/bin/")) return true;
-  if (content.startsWith("#!")) return true;
-  return false;
-}
-
-function runScript(scriptPath: string, cwd: string): { ok: boolean; code: number } {
-  if (!existsSync(scriptPath)) return { ok: true, code: 0 };
-  const result = Bun.spawnSync(["bash", scriptPath], {
-    cwd,
-    stdout: "inherit",
-    stderr: "inherit",
-  });
-  return { ok: result.exitCode === 0, code: result.exitCode ?? 1 };
-}
+import { removeInstalledFiles, runScript, writeBundle } from "./bundle";
 
 type HookEntry = { type: "command"; command: string; skill?: string };
 type HookGroup = { hooks: HookEntry[] };
@@ -373,19 +357,9 @@ export const claudeAdapter: Adapter = {
 
     // Install bundle (directory tree) under bundleRoot
     if (config.bundleRoot && manifest.bundle) {
-      const promptPath = manifest.files?.prompt;
-      for (const [relPath, content] of files) {
-        if (relPath === promptPath) continue; // prompt handled above
-        if (config.supporting && Object.hasOwn(config.supporting, relPath)) continue; // supporting handled above
-        const targetRel = join(config.bundleRoot, relPath);
-        const targetPath = join(cwd, targetRel);
-        mkdirSync(dirname(targetPath), { recursive: true });
-        await Bun.write(targetPath, content);
-        if (shouldBeExecutable(relPath, content)) {
-          chmodSync(targetPath, 0o755);
-        }
-        installed.push(targetRel);
-      }
+      const skip = new Set(Object.keys(config.supporting ?? {}));
+      if (manifest.files?.prompt) skip.add(manifest.files.prompt);
+      installed.push(...(await writeBundle(cwd, config.bundleRoot, files, skip)));
     }
 
     // Install MCP servers
@@ -461,37 +435,9 @@ export const claudeAdapter: Adapter = {
     }
 
     // Remove prompt and supporting files
-    for (const file of installedFiles) {
-      if (file === ".claude/settings.json") continue;
-      const fullPath = join(cwd, file);
-      if (existsSync(fullPath)) {
-        try {
-          const stat = statSync(fullPath);
-          if (stat.isDirectory()) {
-            rmSync(fullPath, { recursive: true, force: true });
-          } else {
-            unlinkSync(fullPath);
-          }
-        } catch {}
-        // Clean up empty parent directories, stopping at bundleRoot's parent,
-        // .claude or the cwd, whichever comes first. A supporting file such as
-        // .claude/agents/x.md never passes bundleRoot's parent, so without the
-        // other two stops the walk would climb on and delete .claude and the
-        // project directory itself whenever they happened to be empty.
-        const stops = [join(cwd, ".claude"), cwd];
-        if (config.bundleRoot) stops.push(join(cwd, config.bundleRoot, ".."));
-        let dir = dirname(fullPath);
-        while (!stops.includes(dir) && dir.startsWith(`${cwd}/`)) {
-          // rmdirSync, not rmSync: rmSync on a directory throws unless it is
-          // recursive, so this walk used to break on its first step and leave
-          // the skill's directory standing empty after every removal. rmdirSync
-          // deletes only an empty directory and refuses a populated one, which
-          // is exactly the guard this loop wants.
-          try { rmdirSync(dir); } catch { break; }
-          dir = dirname(dir);
-        }
-      }
-    }
+    const stops = [join(cwd, ".claude"), cwd];
+    if (config.bundleRoot) stops.push(join(cwd, config.bundleRoot, ".."));
+    removeInstalledFiles(cwd, installedFiles, stops, new Set([".claude/settings.json"]));
 
     // Remove MCP server entries
     if (config.mcpServers) {
