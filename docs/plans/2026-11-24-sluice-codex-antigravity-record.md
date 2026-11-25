@@ -47,6 +47,13 @@ Finding against T12, surfaced by the T14 smoke run: the runner looked for agy's 
 
 T13 keeps `postinstall` in the codex and antigravity blocks although `postinstall.sh` exits silently there (it reads Claude's `settings.json`), as the plan's text asked; accepted at review. The Antigravity status line stays unverified until an interactive session, and the README says so.
 
+## Hunt
+
+bug-hunter on `f4068d9..HEAD` of the stacked branch, run in a scratch worktree (`.claude/worktrees/sluice-codex-antigravity-hunt/.bug-hunter/2026-11-25-sluice-codex-antigravity/`): 1 bug, 2 ambiguities, 4 covered; full suite green with `CLAUDE_CODE_SESSION_ID` unset.
+- B1: `transcript.sh` hangs on `--host`/`--locate`/`--agents` with no value. Sent to T5's agent, test-first, with the repro promoted.
+- A1: `eval-host.ts` passed the parent's environment to the host, so a run started from a Claude Code session carried `CLAUDE_CODE_SESSION_ID` into codex and agy, and `host.sh` picked claude inside them. Decided as a runner bug (a real host session never has another host's variable): the runner strips every host's session variables. `host.sh`'s order stays. The first full T14 runs had started with this leak, so they were stopped and are rerun after the fix.
+- A2: a global codex install writes `~/.codex/hooks.json` even when `CODEX_HOME` is set, while the state root and `--locate` follow `CODEX_HOME`. Left open for the user at the handback.
+
 ## Findings deferred to another task
 
 - Minor (T10): `skills/sluice/references/deep-channel.md`, the isolate-the-workspace bullet carries one line past the file's wrap width ("path: run every command there, since nothing moves the session for you. Isolating..."). Re-wrap in any later prose touch.
