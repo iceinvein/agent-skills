@@ -49,8 +49,12 @@ export async function wireAntigravityHooks(
   }
   // A manifest that no longer lists either script must not leave the group an
   // earlier install wrote still running them.
-  if (Object.keys(group).length === 0) delete file[groupName];
-  else file[groupName] = group;
+  if (Object.keys(group).length === 0) {
+    if (!(groupName in file)) return;
+    delete file[groupName];
+  } else {
+    file[groupName] = group;
+  }
   mkdirSync(dirname(hooksPath), { recursive: true });
   await Bun.write(hooksPath, JSON.stringify(file, null, 2) + "\n");
 }
@@ -154,7 +158,10 @@ export const antigravityAdapter: Adapter = {
       // agy documents no project-scope status line, so only a global install
       // claims one.
       if (hooks.statusline && isGlobalInstall(config.bundleRoot)) {
-        const command = `bash ${shq(join(bundleDir, hooks.statusline))} --host antigravity`;
+        // Guarded as the hooks are, and as claude.ts guards its status line:
+        // this one runs on every redraw.
+        const script = shq(join(bundleDir, hooks.statusline));
+        const command = `if [ -f ${script} ]; then bash ${script} --host antigravity; fi`;
         await wireAntigravityStatusLine(join(cwd, SETTINGS_PATH), command);
       }
     }

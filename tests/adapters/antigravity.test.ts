@@ -180,7 +180,7 @@ test("a global install claims an absent status line for the bundle's statusline 
   const bundle = join(TMP, ".gemini/config/skills/sluice");
   expect(readJson(SETTINGS).statusLine).toEqual({
     type: "command",
-    command: `bash '${bundle}/scripts/statusline-command.sh' --host antigravity`,
+    command: `if [ -f '${bundle}/scripts/statusline-command.sh' ]; then bash '${bundle}/scripts/statusline-command.sh' --host antigravity; fi`,
   });
 });
 
@@ -236,6 +236,17 @@ test("a session-mode install wires no hooks and no status line", async () => {
 test("the hooks and settings files are not among the installed paths", async () => {
   const installed = await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global");
   expect(installed.filter((p) => !p.startsWith(".gemini/config/skills/sluice/"))).toEqual([]);
+});
+
+test("wiring with neither a sessionStart nor a stop script creates no hooks file", async () => {
+  await wireAntigravityHooks(join(TMP, PROJECT_HOOKS), "sluice", join(TMP, ".agents/skills/sluice"), "Use sluice", {});
+  expect(existsSync(join(TMP, PROJECT_HOOKS))).toBe(false);
+});
+
+test("wiring with neither a sessionStart nor a stop script leaves a file without that group untouched", async () => {
+  writeFileSync(join(TMP, "hooks.json"), '{"orca-status":{}}');
+  await wireAntigravityHooks(join(TMP, "hooks.json"), "sluice", join(TMP, ".agents/skills/sluice"), "Use sluice", {});
+  expect(readFileSync(join(TMP, "hooks.json"), "utf-8")).toBe('{"orca-status":{}}');
 });
 
 test("wireAntigravityStatusLine claims a status line set to null", async () => {
