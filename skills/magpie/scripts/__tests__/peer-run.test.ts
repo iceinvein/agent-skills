@@ -185,3 +185,47 @@ test('killing a provider group that has already exited does not throw', async ()
   await gone.exited
   expect(() => killProviderGroup(gone.pid)).not.toThrow()
 })
+
+test('a provider that exits 0 but leaves a child holding its output returns its output within the time limit', async () => {
+  const bin = await fakeProvider('sleep 20 &\necho OUT\nexit 0')
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  const started = Date.now()
+  const result = await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '2' })
+  expect(Date.now() - started).toBeLessThan(3000)
+  expect(result).toEqual({ ok: true, outPath: join(runDir, 'peer.out') })
+  expect(await readFile(join(runDir, 'peer.out'), 'utf8')).toBe('OUT\n')
+}, 30000)
+
+test('a provider that exits 0 does not leave the child it started running', async () => {
+  const pidFile = join(await mkdtemp(join(tmpdir(), 'magpie-peer-pid-')), 'child.pid')
+  const bin = await fakeProvider(`sleep 20 >/dev/null 2>&1 &\necho $! > ${pidFile}\nexit 0`)
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '2' })
+  const childPid = Number(await readFile(pidFile, 'utf8'))
+  expect(isRunning(childPid)).toBe(false)
+}, 30000)
+
+test('a provider that exits non-zero but leaves a child holding its stderr fails within the time limit', async () => {
+  const bin = await fakeProvider('sleep 20 &\necho boom >&2\nexit 4')
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  const started = Date.now()
+  const result = await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '2' })
+  expect(Date.now() - started).toBeLessThan(3000)
+  expect(result).toEqual({ ok: false, error: 'boom' })
+}, 30000)
+
+test('a child that leaves the provider group and holds its output still ends the run at the time limit', async () => {
+  const pidFile = join(await mkdtemp(join(tmpdir(), 'magpie-peer-pid-')), 'child.pid')
+  const bin = await fakeProvider(
+    // The provider waits for the pid file so the child has left the group before the provider exits.
+    `perl -e 'setpgrp(0, 0); open(my $f, ">", $ARGV[0]); print $f $$; close $f; exec "sleep", "20"' ${pidFile} &\nwhile [ ! -s ${pidFile} ]; do sleep 0.05; done\necho OUT\nexit 0`,
+  )
+  const runDir = await runDirWith({ 'peer-prompt.md': 'p' })
+  const started = Date.now()
+  const result = await runPeer(runDir, null, { MAGPIE_CODEX_BIN: bin, MAGPIE_PEER_TIMEOUT: '2' })
+  const elapsed = Date.now() - started
+  // setpgrp made the child its own group leader, so its pid names its group.
+  killProviderGroup(Number(await readFile(pidFile, 'utf8')))
+  expect(elapsed).toBeLessThan(3000)
+  expect(result).toEqual({ ok: false, error: 'timed out after 2s' })
+}, 30000)
