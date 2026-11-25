@@ -46,9 +46,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 [ -n "$host" ] || host=claude
-# host.sh reads $HOME bare, and a hook runs wherever the harness was launched,
-# HOME or not; unset, the root is as unreachable as it was before hosts.
-state_root="$(set +u; sluice_state_root "$host")" || exit 0
+state_root="$(sluice_state_root "$host")" || exit 0
 
 # Bounded, and skipped on a terminal: the harness closes stdin after the JSON,
 # but a hook that inherits an open, silent stdin would otherwise never return,
