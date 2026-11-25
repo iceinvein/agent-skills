@@ -14,6 +14,7 @@ const TOOL_LABELS: Record<ToolName, string> = {
   cursor: "Cursor",
   codex: "Codex",
   gemini: "Gemini CLI",
+  antigravity: "Antigravity",
 };
 
 export function formatChoice(skill: SkillSummary): { name: string; value: string; description: string } {

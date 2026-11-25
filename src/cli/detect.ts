@@ -7,6 +7,9 @@ const TOOL_MARKERS: Record<ToolName, (cwd: string) => boolean> = {
   cursor: (cwd) => existsSync(join(cwd, ".cursor")),
   codex: (cwd) => existsSync(join(cwd, "AGENTS.md")),
   gemini: (cwd) => existsSync(join(cwd, ".gemini")),
+  // .agents/ is shared with Codex, so a marker there would guess; Antigravity
+  // is installed only when named with --tool.
+  antigravity: () => false,
 };
 
 export async function detectTools(cwd: string): Promise<ToolName[]> {
