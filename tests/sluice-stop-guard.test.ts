@@ -1722,7 +1722,7 @@ describe("stop-guard.sh on codex and antigravity", () => {
 	/** An Antigravity transcript whose one planner step runs `command`. A
 	 * controller's opens with the user's own input; a subagent's with the
 	 * system message carrying its prompt. */
-	function agyTranscript(command: string, opener: "user" | "subagent" = "user"): string {
+	function agyTranscript(command: string, opener: "user" | "subagent" | "none" = "user"): string {
 		const path = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "transcript_full.jsonl");
 		const first =
 			opener === "user"
@@ -1736,7 +1736,7 @@ describe("stop-guard.sh on codex and antigravity", () => {
 			output_tokens: 10,
 			tool_calls: [{ name: "run_command", args: JSON.stringify({ CommandLine: command }) }],
 		};
-		writeFileSync(path, `${JSON.stringify(first)}\n${JSON.stringify(step)}\n`);
+		writeFileSync(path, `${opener === "none" ? "" : `${JSON.stringify(first)}\n`}${JSON.stringify(step)}\n`);
 		return path;
 	}
 
@@ -1864,6 +1864,20 @@ describe("stop-guard.sh on codex and antigravity", () => {
 		);
 		expect(decision(r.out)).toBe("continue");
 		expect(JSON.parse(r.out).reason as string).toMatch(/no passing check is recorded/);
+	});
+
+	// A missing user input is a subagent only when the transcript opens the way
+	// a subagent's does; one that has lost its opener could be a controller's.
+	test("an antigravity conversation with no user input and no subagent opener is still nudged", () => {
+		const env = hostEnv();
+		const dir = movedAgy("conv-13", env);
+		const r = run(
+			"stop-guard.sh",
+			"antigravity",
+			{ conversationId: "conv-13", cwd: dir, transcriptPath: agyTranscript("ls", "none"), continuationActive: false, fullyIdle: true },
+			env,
+		);
+		expect(decision(r.out)).toBe("continue");
 	});
 
 	test("a codex refusal is a block", () => {

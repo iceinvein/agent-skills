@@ -90,15 +90,17 @@ fi
 # it is stamped like the controller and would be nudged and gated for work it
 # was dispatched to do. Its transcript opens with the system message carrying
 # its prompt, and only a controller's holds input the user typed, which it has
-# by its first Stop. A transcript that cannot be read tells neither apart, and
-# the gates below are left to answer for it.
+# by its first Stop. Only that opener with no such input is taken as a
+# subagent: a transcript that is empty, unreadable or has lost its opener
+# tells neither apart, and the gates below are left to answer for it.
 if [ "$host" = antigravity ] && [ -n "$input" ]; then
 	[ "$(printf '%s' "$input" | jq -r '.fullyIdle' 2>/dev/null)" = "false" ] && exit 0
 	agy_transcript="$(printf '%s' "$input" | jq -r '.transcriptPath // empty' 2>/dev/null)"
 	if [ -f "$agy_transcript" ]; then
-		jq -e -n -R 'any(inputs | fromjson? // empty; .type == "USER_INPUT" and .source == "USER_EXPLICIT")' \
-			"$agy_transcript" >/dev/null 2>&1
-		[ "$?" = 1 ] && exit 0
+		jq -e -n -R '[ inputs | fromjson? // empty ]
+			| length > 0 and .[0].type == "SYSTEM_MESSAGE"
+				and (any(.[]; .type == "USER_INPUT" and .source == "USER_EXPLICIT") | not)' \
+			"$agy_transcript" >/dev/null 2>&1 && exit 0
 	fi
 	input="$(printf '%s' "$input" | jq -c '{session_id: .conversationId, cwd: (.cwd // .workspacePaths[0]?), transcript_path: .transcriptPath, stop_hook_active: (.continuationActive // false)}' 2>/dev/null)" || input=""
 fi
