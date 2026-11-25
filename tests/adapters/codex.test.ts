@@ -208,7 +208,11 @@ const ourSessionStart = {
     "echo 'Use the x skill.'; if [ -f '/b/x/scripts/start.sh' ]; then bash '/b/x/scripts/start.sh' --host codex; fi",
   timeout: 10,
 };
-const ourStop = { type: "command", command: "bash '/b/x/scripts/stop.sh' --host codex", timeout: 10 };
+const ourStop = {
+  type: "command",
+  command: "if [ -f '/b/x/scripts/stop.sh' ]; then bash '/b/x/scripts/stop.sh' --host codex; fi",
+  timeout: 10,
+};
 const bothHooks = { sessionStart: "scripts/start.sh", stop: "scripts/stop.sh" };
 
 const readHooks = () => JSON.parse(readFileSync(join(TMP, ".codex/hooks.json"), "utf-8"));
@@ -341,7 +345,7 @@ test("a global codex install wires hooks under the installed bundle and tells th
     console.log = original;
   }
   expect(readHooks().hooks.Stop[0].hooks[0].command).toBe(
-    `bash '${join(TMP, ".agents/skills/x")}/scripts/stop.sh' --host codex`
+    `if [ -f '${join(TMP, ".agents/skills/x")}/scripts/stop.sh' ]; then bash '${join(TMP, ".agents/skills/x")}/scripts/stop.sh' --host codex; fi`
   );
   expect(logged).toContain("Codex runs these hooks only after you trust them: open /hooks in Codex.");
 });

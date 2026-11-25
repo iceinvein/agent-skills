@@ -40,8 +40,12 @@ export async function wireCodexHooks(
     const run = `if [ -f ${script} ]; then bash ${script} --host codex; fi`;
     commands.SessionStart = directive === undefined ? run : `echo ${shq(directive)}; ${run}`;
   }
-  // No echo here: Codex reads the Stop hook's stdout as its JSON decision.
-  if (hooks.stop) commands.Stop = `bash ${shq(join(bundleDir, hooks.stop))} --host codex`;
+  // No echo here: Codex reads the Stop hook's stdout as its JSON decision. The
+  // guard makes a moved bundle a no-op rather than an exit 127 on every turn.
+  if (hooks.stop) {
+    const script = shq(join(bundleDir, hooks.stop));
+    commands.Stop = `if [ -f ${script} ]; then bash ${script} --host codex; fi`;
+  }
 
   // Events the manifest has dropped are walked too, so a hook an earlier
   // install wrote does not outlive the script it runs.
