@@ -301,6 +301,9 @@ async function main() {
             if (r.ok && r.skipped.length > 0) {
               console.log(`    ⊘ removed from ${r.skipped.join(", ")}, which v${r.to} no longer supports`);
             }
+            if (r.ok) {
+              for (const warning of r.warnings) console.warn(`    ⚠ ${warning}`);
+            }
           }
         }
 
@@ -336,6 +339,7 @@ async function main() {
       if (result.skipped.length > 0) {
         console.log(`⊘ Removed from ${result.skipped.join(", ")}, which v${result.to} no longer supports`);
       }
+      for (const warning of result.warnings) console.warn(`⚠ ${warning}`);
       break;
     }
 

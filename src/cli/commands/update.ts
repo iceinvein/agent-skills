@@ -7,7 +7,7 @@ import { installSkill } from "./install";
 import type { ToolInstallRecord, ToolName } from "../types";
 
 type UpdateResult =
-  | { ok: true; from: string; to: string; skipped: ToolName[] }
+  | { ok: true; from: string; to: string; skipped: ToolName[]; warnings: string[] }
   | { ok: false; error: string };
 
 export async function updateSkill(cwd: string, skillName: string): Promise<UpdateResult> {
@@ -40,7 +40,10 @@ export async function updateSkill(cwd: string, skillName: string): Promise<Updat
   const kept = records.filter(([tool]) => manifest.tools.includes(tool));
   const skipped = records.filter(([tool]) => !manifest.tools.includes(tool)).map(([tool]) => tool);
 
-  await removeSkill(cwd, skillName, isGlobal, manifest);
+  const removeResult = await removeSkill(cwd, skillName, isGlobal, manifest);
+  if (!removeResult.ok) {
+    return { ok: false, error: removeResult.error };
+  }
 
   // Re-install with latest, each tool at the activation it was installed with
   const failures: string[] = [];
@@ -52,11 +55,11 @@ export async function updateSkill(cwd: string, skillName: string): Promise<Updat
     return { ok: false, error: failures.join("; ") };
   }
 
-  return { ok: true, from: oldVersion, to: manifest.version, skipped };
+  return { ok: true, from: oldVersion, to: manifest.version, skipped, warnings: removeResult.warnings ?? [] };
 }
 
 type UpdateAllResult = Array<
-  | { name: string; ok: true; from: string; to: string; skipped: ToolName[] }
+  | { name: string; ok: true; from: string; to: string; skipped: ToolName[]; warnings: string[] }
   | { name: string; ok: false; error: string }
 >;
 

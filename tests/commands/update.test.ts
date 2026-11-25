@@ -262,11 +262,104 @@ test("updateSkill whose new manifest drops claude updates codex and reports clau
     globalThis.fetch = originalFetch;
   }
 
-  expect(result).toEqual({ ok: true, from: "1.0.0", to: "2.0.0", skipped: ["claude"] });
+  expect(result).toEqual({ ok: true, from: "1.0.0", to: "2.0.0", skipped: ["claude"], warnings: [] });
   expect(readFileSync(join(TMP, ".agents/skills/w/SKILL.md"), "utf-8")).toBe("# V2");
   expect(existsSync(join(TMP, ".claude/skills/w/SKILL.md"))).toBe(false);
   const lock = await readLockfile(TMP);
   expect(lock.skills["w"].tools).toEqual({
     codex: { version: "2.0.0", files: [".agents/skills/w/SKILL.md"] },
+  });
+});
+
+function mockLatestManifest(latest: unknown): () => void {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock(async (url: string) =>
+    String(url).includes("skill.json")
+      ? new Response(JSON.stringify(latest), { status: 200 })
+      : new Response("# V2", { status: 200 })
+  ) as any;
+  return () => {
+    globalThis.fetch = originalFetch;
+  };
+}
+
+test("updateSkill whose new manifest drops an appended codex install keeps the rest of AGENTS.md", async () => {
+  const manifest: SkillManifest = {
+    name: "v",
+    version: "1.0.0",
+    description: "v",
+    author: "iceinvein",
+    type: "prompt",
+    tools: ["claude", "codex"],
+    files: { prompt: "SKILL.md" },
+    install: {
+      claude: { prompt: ".claude/skills/v/SKILL.md" },
+      codex: { prompt: "AGENTS.md", append: true },
+    },
+  };
+  await Bun.write(join(TMP, "AGENTS.md"), "# House rules\nRun the linter.\n");
+  const files = new Map([["SKILL.md", "# V1 section"]]);
+  await installSkill(TMP, manifest, files, ["claude"], undefined, false);
+  await installSkill(TMP, manifest, files, ["codex"], undefined, false);
+
+  const restoreFetch = mockLatestManifest({
+    ...manifest,
+    version: "2.0.0",
+    tools: ["claude"],
+    install: { claude: { prompt: ".claude/skills/v/SKILL.md" } },
+  });
+  try {
+    const result = await updateSkill(TMP, "v");
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+  }
+
+  const agents = readFileSync(join(TMP, "AGENTS.md"), "utf-8");
+  expect(agents).toContain("# House rules\nRun the linter.");
+  expect(agents).not.toContain("agent-skills:start:v");
+  expect(agents).not.toContain("# V1 section");
+});
+
+test("updateSkill carries the warnings from removing a dropped tool", async () => {
+  const manifest: SkillManifest = {
+    name: "u",
+    version: "1.0.0",
+    description: "u",
+    author: "iceinvein",
+    type: "prompt",
+    tools: ["claude", "codex"],
+    files: { prompt: "SKILL.md" },
+    install: {
+      claude: { prompt: ".claude/skills/u/SKILL.md" },
+      codex: { prompt: ".agents/skills/u/SKILL.md" },
+    },
+    activation: { modes: ["session", "global"], default: "global", claudeHookDirective: "Use u." },
+  };
+  const files = new Map([["SKILL.md", "# V1"]]);
+  await installSkill(TMP, manifest, files, ["claude"], "global", false);
+  await installSkill(TMP, manifest, files, ["codex"], "global", false);
+
+  const restoreFetch = mockLatestManifest({
+    ...manifest,
+    version: "2.0.0",
+    tools: ["codex"],
+    install: { codex: { prompt: ".agents/skills/u/SKILL.md" } },
+  });
+  let result;
+  try {
+    result = await updateSkill(TMP, "u");
+  } finally {
+    restoreFetch();
+  }
+
+  expect(result).toEqual({
+    ok: true,
+    from: "1.0.0",
+    to: "2.0.0",
+    skipped: ["claude"],
+    warnings: [
+      "The manifest no longer lists claude. Left '.claude/settings.json' in place, removing 'u's SessionStart hook and status line from it; any MCP server entries it owns were not touched.",
+    ],
   });
 });

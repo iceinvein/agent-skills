@@ -328,3 +328,31 @@ test("fallback remove path of a global antigravity install drops its hooks group
   expect(await Bun.file(join(TMP, ".gemini/config/hooks.json")).json()).toEqual({});
   expect((await Bun.file(settingsPath).json()).statusLine).toBeUndefined();
 });
+
+test("fallback remove path of an appended codex install cuts only the skill's section from AGENTS.md", async () => {
+  const appendManifest: SkillManifest = {
+    name: "terse",
+    version: "1.0.0",
+    description: "Terse",
+    author: "iceinvein",
+    type: "prompt",
+    tools: ["codex"],
+    files: { prompt: "SKILL.md" },
+    install: { codex: { prompt: "AGENTS.md", append: true } },
+  };
+  await Bun.write(join(TMP, "AGENTS.md"), "# House rules\nRun the linter.\n");
+  await installSkill(TMP, appendManifest, new Map([["SKILL.md", "# Terse section"]]), ["codex"], undefined, false);
+  const restoreFetch = mockManifestFetchFailure();
+
+  try {
+    const result = await removeSkill(TMP, "terse", false);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+  }
+
+  const agents = await Bun.file(join(TMP, "AGENTS.md")).text();
+  expect(agents).toContain("# House rules\nRun the linter.");
+  expect(agents).not.toContain("agent-skills:start:terse");
+  expect(agents).not.toContain("# Terse section");
+});

@@ -25,6 +25,7 @@ const SHARED_CONFIG_FILES = new Set([
   ".codex/hooks.json",
   ".agents/hooks.json",
   ".gemini/config/hooks.json",
+  "AGENTS.md",
 ]);
 
 function isSharedConfigFile(relPath: string): boolean {
@@ -45,6 +46,19 @@ function removeFileOrDir(fullPath: string): void {
   } else {
     unlinkSync(fullPath);
   }
+}
+
+async function cutAgentsSection(agentsPath: string, skillName: string): Promise<void> {
+  if (!existsSync(agentsPath)) return;
+  const content = await Bun.file(agentsPath).text();
+  const startMarker = `<!-- agent-skills:start:${skillName} -->`;
+  const endMarker = `<!-- agent-skills:end:${skillName} -->`;
+  const startIdx = content.indexOf(startMarker);
+  const endIdx = content.indexOf(endMarker);
+  if (startIdx === -1 || endIdx === -1) return;
+  const before = content.slice(0, startIdx).replace(/\n$/, "");
+  const after = content.slice(endIdx + endMarker.length).replace(/^\n/, "");
+  await Bun.write(agentsPath, before + after);
 }
 
 // Removes what the given records installed without a manifest block to say
@@ -90,6 +104,12 @@ async function removeWithoutManifest(
 
   const files = [...new Set((Object.values(tools) as ToolInstallRecord[]).flatMap((record) => record.files))];
   for (const file of files) {
+    // An appended codex install owns only its marked section of AGENTS.md, and
+    // the markers carry the skill name, so the section is cut out exactly.
+    if (file === "AGENTS.md") {
+      await cutAgentsSection(join(cwd, file), skillName);
+      continue;
+    }
     if (isSharedConfigFile(file)) {
       const fullPath = join(cwd, file);
       if (existsSync(fullPath)) {
