@@ -15,8 +15,9 @@
 #
 # The installer passes --host, because it knows which host's config it wrote
 # the hook into. Every non-Claude install passes it and no Claude install ever
-# has, so without it the host is Claude, whatever session variable leaks in. --directive is said ahead of the run, for a host that cannot run
-# an `echo` of its own beside the hook.
+# has, so without it the host is Claude, whatever session variable leaks in.
+# --directive is said ahead of the run, for a host that cannot run an `echo`
+# of its own beside the hook.
 
 set -uo pipefail
 

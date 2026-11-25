@@ -180,7 +180,7 @@ test("a global install claims an absent status line for the bundle's statusline 
   const bundle = join(TMP, ".gemini/config/skills/sluice");
   expect(readJson(SETTINGS).statusLine).toEqual({
     type: "command",
-    command: `if [ -f '${bundle}/scripts/statusline-command.sh' ]; then bash '${bundle}/scripts/statusline-command.sh' --host antigravity; fi`,
+    command: `if [ -f '${bundle}/scripts/statusline-command.sh' ]; then bash '${bundle}/scripts/statusline-command.sh'; fi`,
   });
 });
 
