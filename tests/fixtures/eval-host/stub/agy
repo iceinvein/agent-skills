@@ -7,6 +7,9 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
+
+// The runner's tests read which variables the host was given.
+if (process.env.STUB_ENV_FILE) writeFileSync(process.env.STUB_ENV_FILE, JSON.stringify(Object.keys(process.env).sort()));
 if (args[0] === "--version") {
 	console.log("agy 0.0.0-stub");
 	process.exit(0);
@@ -18,7 +21,8 @@ if (p === -1 || args[args.indexOf("--output-format") + 1] !== "stream-json") {
 }
 const prompt = args[p + 1];
 
-const conversation = "7c1e0000-0000-4000-8000-00000000e7a1";
+// Runs side by side need their own conversations, as real ones have.
+const conversation = process.env.STUB_SESSION_PER_RUN ? crypto.randomUUID() : "7c1e0000-0000-4000-8000-00000000e7a1";
 const cwd = process.cwd();
 const home = process.env.HOME ?? "";
 const logs = join(home, ".gemini", "antigravity-cli", "brain", conversation, ".system_generated", "logs");
