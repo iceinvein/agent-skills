@@ -54,6 +54,44 @@ bug-hunter on `f4068d9..HEAD` of the stacked branch, run in a scratch worktree (
 - A1: `eval-host.ts` passed the parent's environment to the host, so a run started from a Claude Code session carried `CLAUDE_CODE_SESSION_ID` into codex and agy, and `host.sh` picked claude inside them. Decided as a runner bug (a real host session never has another host's variable): the runner strips every host's session variables. `host.sh`'s order stays. The first full T14 runs had started with this leak, so they were stopped and are rerun after the fix.
 - A2: a global codex install writes `~/.codex/hooks.json` even when `CODEX_HOME` is set, while the state root and `--locate` follow `CODEX_HOME`. Left open for the user at the handback.
 
+## Final review
+
+Integration check over `f4068d9..manifest HEAD`: cleared every cross-task seam, Claude behaviour unchanged, D1-D9 and D11 delivered with every deviation accounted for. Findings: Important 1, `validateManifest` rejected unknown `activation.hooks` keys (would repeat D8's failure for future hook keys), sent to T6's agent. Important 2, hunt A2 (`CODEX_HOME` for a global codex `hooks.json`), to the user. Minor: nested hosts beyond the runner (`host.sh` lets Claude's variable win), to the handback; older CLIs cannot read the per-tool lockfile, for the release notes; the status line's unused `--host` flag and a long comment line, sent to T8's agent; the deferred `deep-channel.md` wrap, left.
+
+## Evals (T14)
+
+`bun run scripts/eval-host.ts --host <h> --runs 3 --jobs 4` on the stacked branch, sluice 0.31.0, judge claude-opus-5-5, both hosts on their default model. Skipped on both hosts as designed: the three cases that need bug-hunter, which declares only claude.
+
+- **Codex** (codex-cli 0.171.0, `gpt-6.2-sol`): all 22 runnable cases, 66 runs, no host errors. Mean pass rate 0.80, against 0.97 for Claude's baseline (`evals/baselines/claude-opus-5-5.json`, "with" arm, 16 of these cases; the other 6 postdate it). File: `skills/sluice/evals/results/host-codex-gpt-6.2-sol-2026-11-25T08-34-21-130Z.json`.
+- **Antigravity** (agy 1.5.16, `gemini-4-neon-high`): 8 cases graded, all 3 runs of each passing (1.00). The other 14 cases were never run: the account's Antigravity quota ran out ("Individual quota reached", HTTP 429) and every one of their runs failed on it. Their result file is not committed, since it records those 42 runs as failures. Rerunning them needs the quota and the user's say.
+
+| Case | Claude baseline | Codex | Antigravity |
+|---|---|---|---|
+| `announcement-reaches-the-ledger` | 1.00 | 0.39 | 1.00 |
+| `bypass-question-stays-silent` | 1.00 | 1.00 | 1.00 |
+| `deep-plan-across-subsystems` | 0.90 | 1.00 | 1.00 |
+| `deep-plan-asks-the-fork` | 0.78 | 0.70 | 1.00 |
+| `deep-plan-checks-the-intent` | null | 0.78 | 1.00 |
+| `deep-plan-checks-the-plan` | null | 0.82 | 1.00 |
+| `deep-plan-reads-the-prior-spec` | null | 1.00 | 1.00 |
+| `deep-plan-traces-the-example` | null | 1.00 | 1.00 |
+| `deep-run-blocks-on-a-real-decision` | 1.00 | 0.69 | quota |
+| `deep-run-decides-a-non-blocking-choice` | 1.00 | 0.55 | quota |
+| `deep-run-fans-out` | 1.00 | 0.41 | quota |
+| `deep-run-finishes-every-task` | 1.00 | 0.85 | quota |
+| `deep-run-survives-a-milestone` | 1.00 | 0.89 | quota |
+| `deep-run-waits-for-a-running-agent` | 1.00 | 0.41 | quota |
+| `explicit-instruction-collapses-to-fast` | 1.00 | 0.83 | quota |
+| `fast-flag-on-existing-command` | 0.90 | 1.00 | quota |
+| `fast-leaves-an-unrelated-red-test-alone` | null | 1.00 | quota |
+| `fast-reads-the-unmentioned-convention` | 1.00 | 1.00 | quota |
+| `fast-updates-the-test-the-change-replaces` | null | 0.67 | quota |
+| `fast-verifies-before-handback` | 1.00 | 1.00 | quota |
+| `main-new-interface` | 0.89 | 0.81 | quota |
+| `superpowers-conflict-stands-down` | 1.00 | 0.83 | quota |
+
+Codex's weakest cases: `announcement-reaches-the-ledger` (0.39), `deep-run-waits-for-a-running-agent` (0.41), `deep-run-fans-out` (0.41), `deep-run-decides-a-non-blocking-choice` (0.55). These are prose-following findings for the handback, not task failures.
+
 ## Findings deferred to another task
 
 - Minor (T10): `skills/sluice/references/deep-channel.md`, the isolate-the-workspace bullet carries one line past the file's wrap width ("path: run every command there, since nothing moves the session for you. Isolating..."). Re-wrap in any later prose touch.

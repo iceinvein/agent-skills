@@ -377,9 +377,30 @@ test("validateManifest rejects a non-string activation.hooks entry", () => {
   expect(result).toEqual({ ok: false, error: "'activation.hooks.stop' must be a string" });
 });
 
-test("validateManifest rejects an unknown key in activation.hooks", () => {
-  const result = validateManifest(hostHooksManifest({ hooks: { preToolUse: "scripts/x.sh" } }));
-  expect(result).toEqual({ ok: false, error: "Unknown key 'activation.hooks.preToolUse'" });
+// A later manifest may add a hook key this CLI does not know. Failing on it
+// would stop the skill installing for every tool, Claude included.
+test("validateManifest drops an unknown key in activation.hooks and keeps the known ones", () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const result = validateManifest(
+      hostHooksManifest({ hooks: { stop: "scripts/stop.sh", preToolUse: "scripts/x.sh" } }),
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.manifest.activation?.hooks).toEqual({ stop: "scripts/stop.sh" });
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test("validateManifest warns naming the unknown activation.hooks key it drops", () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    validateManifest(hostHooksManifest({ hooks: { stop: "scripts/stop.sh", preToolUse: "scripts/x.sh" } }));
+    const written = warn.mock.calls.map((args) => args.join(" "));
+    expect(written.some((line) => line.includes("activation.hooks.preToolUse"))).toBe(true);
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 test("validateManifest rejects activation.hooks when only claude has a bundleRoot", () => {

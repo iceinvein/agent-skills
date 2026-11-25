@@ -183,6 +183,7 @@ export function validateManifest(data: unknown): ValidationResult {
     }
   }
 
+  let hostHooks: Record<string, string> | undefined;
   if (d.activation !== undefined) {
     if (typeof d.activation !== "object" || d.activation === null) {
       return { ok: false, error: "'activation' must be an object" };
@@ -237,13 +238,18 @@ export function validateManifest(data: unknown): ValidationResult {
       if (typeof a.hooks !== "object" || a.hooks === null || Array.isArray(a.hooks)) {
         return { ok: false, error: "'activation.hooks' must be an object" };
       }
+      hostHooks = {};
       for (const [key, value] of Object.entries(a.hooks as Record<string, unknown>)) {
+        // A key a later CLI added is dropped rather than rejected, so an older
+        // CLI still installs the skill, as it does for an unknown tool name.
         if (!HOST_HOOK_KEYS.includes(key as (typeof HOST_HOOK_KEYS)[number])) {
-          return { ok: false, error: `Unknown key 'activation.hooks.${key}'` };
+          console.warn(`Ignoring unknown key 'activation.hooks.${key}'`);
+          continue;
         }
         if (typeof value !== "string") {
           return { ok: false, error: `'activation.hooks.${key}' must be a string` };
         }
+        hostHooks[key] = value;
       }
       // Same silent no-op as the claude scripts above: with no host bundle to
       // resolve against, the install would wire none of these hooks.
@@ -256,5 +262,7 @@ export function validateManifest(data: unknown): ValidationResult {
     }
   }
 
-  return { ok: true, manifest: { ...d, tools } as unknown as SkillManifest };
+  const manifest = { ...d, tools } as unknown as SkillManifest;
+  if (hostHooks !== undefined) manifest.activation = { ...manifest.activation!, hooks: hostHooks };
+  return { ok: true, manifest };
 }
