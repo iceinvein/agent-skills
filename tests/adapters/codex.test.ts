@@ -1,5 +1,5 @@
 import { test, expect, beforeEach, afterEach } from "bun:test";
-import { codexAdapter } from "../../src/cli/adapters/codex";
+import { codexAdapter, unwireCodexHooks, wireCodexHooks } from "../../src/cli/adapters/codex";
 import { existsSync, mkdirSync, rmSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SkillManifest } from "../../src/cli/types";
@@ -182,4 +182,99 @@ test("remove of the only prompt-only codex skill leaves .agents/skills standing"
   await codexAdapter.remove(TMP, promptOnlyManifest("a"), installed);
   expect(existsSync(join(TMP, ".agents/skills/a"))).toBe(false);
   expect(existsSync(join(TMP, ".agents/skills"))).toBe(true);
+});
+
+const hookedManifest: SkillManifest = {
+  ...skillManifest,
+  activation: {
+    modes: ["global", "session"],
+    default: "global",
+    claudeHookDirective: "Use the x skill.",
+    hooks: { sessionStart: "scripts/start.sh", stop: "scripts/stop.sh" },
+  },
+};
+
+const foreignHooks = {
+  hooks: {
+    SessionStart: [{ hooks: [{ type: "command", command: "orca-start", timeout: 5 }] }],
+    Stop: [{ hooks: [{ type: "command", command: "rex-stop" }] }],
+  },
+};
+
+const readHooks = () => JSON.parse(readFileSync(join(TMP, ".codex/hooks.json"), "utf-8"));
+
+test("wiring codex hooks keeps foreign groups and adds ours to SessionStart and Stop", async () => {
+  mkdirSync(join(TMP, ".codex"), { recursive: true });
+  writeFileSync(join(TMP, ".codex/hooks.json"), JSON.stringify(foreignHooks));
+  await wireCodexHooks(join(TMP, ".codex/hooks.json"), "/b/x", "Use the x skill.", {
+    sessionStart: "scripts/start.sh",
+    stop: "scripts/stop.sh",
+  });
+  expect(readHooks()).toEqual({
+    hooks: {
+      SessionStart: [
+        { hooks: [{ type: "command", command: "orca-start", timeout: 5 }] },
+        {
+          hooks: [
+            {
+              type: "command",
+              command:
+                "echo 'Use the x skill.'; if [ -f '/b/x/scripts/start.sh' ]; then bash '/b/x/scripts/start.sh' --host codex; fi",
+              timeout: 10,
+            },
+          ],
+        },
+      ],
+      Stop: [
+        { hooks: [{ type: "command", command: "rex-stop" }] },
+        { hooks: [{ type: "command", command: "bash '/b/x/scripts/stop.sh' --host codex", timeout: 10 }] },
+      ],
+    },
+  });
+});
+
+test("wiring codex hooks twice leaves one of ours per event", async () => {
+  const path = join(TMP, ".codex/hooks.json");
+  const hooks = { sessionStart: "scripts/start.sh", stop: "scripts/stop.sh" };
+  await wireCodexHooks(path, "/b/x", "Use the x skill.", hooks);
+  await wireCodexHooks(path, "/b/x", "Use the x skill.", hooks);
+  const written = readHooks();
+  expect(written.hooks.SessionStart.length).toBe(1);
+  expect(written.hooks.Stop.length).toBe(1);
+});
+
+test("unwiring codex hooks removes ours and keeps the foreign groups", async () => {
+  const path = join(TMP, ".codex/hooks.json");
+  mkdirSync(join(TMP, ".codex"), { recursive: true });
+  writeFileSync(path, JSON.stringify(foreignHooks));
+  await wireCodexHooks(path, "/b/x", "Use the x skill.", { sessionStart: "scripts/start.sh", stop: "scripts/stop.sh" });
+  await unwireCodexHooks(path, "/b/x");
+  expect(readHooks()).toEqual(foreignHooks);
+});
+
+test("a session-mode codex install writes no hooks file", async () => {
+  await codexAdapter.install(TMP, hookedManifest, skillFiles(), "session");
+  expect(existsSync(join(TMP, ".codex/hooks.json"))).toBe(false);
+});
+
+test("a global codex install wires hooks under the installed bundle and tells the user to trust them", async () => {
+  const logged: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => logged.push(args.join(" "));
+  try {
+    const installed = await codexAdapter.install(TMP, hookedManifest, skillFiles(), "global");
+    expect(installed).not.toContain(".codex/hooks.json");
+  } finally {
+    console.log = original;
+  }
+  expect(readHooks().hooks.Stop[0].hooks[0].command).toBe(
+    `bash '${join(TMP, ".agents/skills/x")}/scripts/stop.sh' --host codex`
+  );
+  expect(logged).toContain("Codex runs these hooks only after you trust them: open /hooks in Codex.");
+});
+
+test("removing a codex skill unwires its hooks", async () => {
+  const installed = await codexAdapter.install(TMP, hookedManifest, skillFiles(), "global");
+  await codexAdapter.remove(TMP, hookedManifest, installed);
+  expect(readHooks()).toEqual({});
 });
