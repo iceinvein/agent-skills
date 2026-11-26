@@ -241,6 +241,21 @@ test("installing again without --statusline keeps the recorded opt-in", async ()
   expect((await readLockfile(TMP)).skills.sluice.tools.claude?.statusline).toBe(true);
 });
 
+test("installing again with the opt-out gives the slot back and drops the recorded opt-in", async () => {
+  await Bun.write(settingsAt(TMP), JSON.stringify({ theme: "dark" }));
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false, { statusline: true });
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false, { statusline: false });
+  expect((await readSettings(TMP)).statusLine).toBeUndefined();
+  expect((await readLockfile(TMP)).skills.sluice.tools.claude?.statusline).toBeUndefined();
+});
+
+test("the opt-out leaves a statusline someone else configured alone", async () => {
+  const theirs = { type: "command", command: "bash ~/my-status.sh" };
+  await Bun.write(settingsAt(TMP), JSON.stringify({ statusLine: theirs }));
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false, { statusline: false });
+  expect((await readSettings(TMP)).statusLine).toEqual(theirs);
+});
+
 test("a global install sets a manifest env key the settings lack and records that it added it", async () => {
   await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
   expect((await readSettings(TMP)).env).toEqual({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" });

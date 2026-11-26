@@ -29,6 +29,11 @@ test("parseArgs reads --statusline as a switch, so a trailing one is not dropped
   expect(result).toEqual({ command: "install", args: ["sluice"], flags: { statusline: "true" } });
 });
 
+test("parseArgs reads --no-statusline as a switch, so a trailing one is not dropped", () => {
+  const result = parseArgs(["install", "sluice", "--no-statusline"]);
+  expect(result).toEqual({ command: "install", args: ["sluice"], flags: { "no-statusline": "true" } });
+});
+
 test("parseArgs parses list command", () => {
   const result = parseArgs(["list"]);
   expect(result).toEqual({ command: "list", args: [], flags: {} });

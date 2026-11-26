@@ -468,6 +468,14 @@ export const claudeAdapter: Adapter = {
       }
     }
 
+    if (options?.statusline === false && manifest.activation?.claudeStatuslineScript && config.bundleRoot) {
+      await unwireStatusLine(
+        join(cwd, ".claude/settings.json"),
+        manifest.name,
+        join(cwd, config.bundleRoot, manifest.activation.claudeStatuslineScript)
+      );
+    }
+
     if (config.postinstall && config.bundleRoot) {
       const scriptPath = join(cwd, config.bundleRoot, config.postinstall);
       const result = runScript(scriptPath, join(cwd, config.bundleRoot));
