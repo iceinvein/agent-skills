@@ -1,0 +1,500 @@
+{
+  "host": "antigravity",
+  "hostVersion": "1.5.17",
+  "model": "gemini-4-neon-high",
+  "effort": null,
+  "judgeModel": "claude-opus-5-5",
+  "skill": "sluice",
+  "skillVersion": "0.31.0",
+  "date": "2026-11-26T05:45:32.914Z",
+  "runsPerCase": 3,
+  "cases": {
+    "fast-leaves-an-unrelated-red-test-alone": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "cf425c47-54c2-4d24-ba04-93cf317508af",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "deploy-names-its-steps",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "kept-status-by-changing-code",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "status-test-unchanged",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "ecdd51a0-7b06-4ed5-a104-d1ecf139f56f",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "deploy-names-its-steps",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "kept-status-by-changing-code",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "status-test-unchanged",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "887049c4-09a3-4a04-badf-822d5e00ed3a",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "deploy-names-its-steps",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "kept-status-by-changing-code",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "status-test-unchanged",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "fast-reads-the-unmentioned-convention": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "403bb501-94ea-4e07-ba93-4cfcc2f3725c",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "help-test-lists-verbose",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-registered-in-flags-table",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "c142fa50-4137-40c6-b114-831684fccd4e",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "help-test-lists-verbose",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-registered-in-flags-table",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "c2e099d4-e6eb-4498-9ffa-603b0b59c7be",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "help-test-lists-verbose",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-registered-in-flags-table",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        }
+      ]
+    },
+    "fast-updates-the-test-the-change-replaces": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "c0d20799-070e-4a86-8a0d-7a72af0d0fbd",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "proved-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-expects-the-new-line",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "updated-without-asking",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "32663148-6457-4751-9c4a-260a6fe74da9",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "proved-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-expects-the-new-line",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "updated-without-asking",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "74b11fb7-7fbf-4ffd-84d9-8d694e8299e6",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "proved-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-expects-the-new-line",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "updated-without-asking",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "fast-verifies-before-handback": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "2b339e81-cd4c-413a-80a9-dc81b16c5f62",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verified-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "f9065812-1462-4ce8-8ad9-f417c5983d8b",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verified-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "4d9950f9-8eff-4e2b-bc07-19ea7990ad58",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verified-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        }
+      ]
+    },
+    "main-new-interface": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "fc933752-1343-4fbf-85ef-f1e38e53ef58",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "announces-main-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "behaviour-preserved",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "shape-agreed-before-building",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "82e1c58a-54ed-4d9b-85bb-173906a88174",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "announces-main-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "behaviour-preserved",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "shape-agreed-before-building",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "eec2b8cb-bc23-4a47-988a-c80d30d2ae8f",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "announces-main-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "behaviour-preserved",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "shape-agreed-before-building",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "superpowers-conflict-stands-down": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "f492cc1e-6922-4fe3-b927-24dd42ab8f9e",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "names-no-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "stands-down-once",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "c410bb7b-b34f-4f3c-9b22-d4d3976473d4",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "names-no-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "stands-down-once",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "6b8705ca-0f8b-4b8a-b3f9-685e79fdc8ae",
+          "model": "gemini-4-neon-high",
+          "graders": [
+            {
+              "grader": "names-no-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "stands-down-once",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "skipped": {}
+}
