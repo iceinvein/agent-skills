@@ -24,9 +24,9 @@ RENDER="$BUNDLE/scripts/statusline.sh"
 command -v jq >/dev/null 2>&1 || exit 0
 
 # Nothing is said to someone with no statusline configured. Either the install
-# claimed the empty slot, in which case the branch below reports it, or this is
-# a session-mode install that wires nothing, in which case there is no file to
-# paste into and no instruction worth printing.
+# was given --statusline and claimed the empty slot, in which case the branch
+# below reports it, or nobody asked for one, and an install that repeated the
+# offer on every update would be the notice nobody can switch off.
 CONFIGURED="$(jq -r '.statusLine.command // empty' "$SETTINGS" 2>/dev/null || true)"
 [ -n "$CONFIGURED" ] || exit 0
 

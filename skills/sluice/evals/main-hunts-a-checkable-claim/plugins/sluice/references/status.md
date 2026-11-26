@@ -462,10 +462,14 @@ case. `%s` rather than `%b`: the render already carries real escape bytes, and
   2/9 done · !T6 model tiers rather than model names +1 · ⟲ 1 unreviewed
 ```
 
-On a machine with no status line at all there is nothing to paste into, so the
-install claims the empty `statusLine` slot and points it at
+On a machine with no status line at all there is nothing to paste into, so an
+install given `--statusline` claims the empty `statusLine` slot and points it at
 `scripts/statusline-command.sh`, a complete command that reads the harness JSON
-on stdin and draws the run and nothing else. A slot already holding someone
+on stdin and draws the run and nothing else. Without the flag the slot is never
+touched: the bar is the one setting everyone sees on every keystroke, so it is
+asked for rather than assumed. The choice is kept in the lockfile, so an update
+re-wires it unasked, and a slot an install claimed before the flag existed counts
+as asked for. A slot already holding someone
 else's command is never touched, on install or on removal, and the one the
 install claimed is given back when the skill is removed, including on the
 removal path that has no manifest to read.

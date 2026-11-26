@@ -24,6 +24,11 @@ test("parseArgs parses install with multiple skills and trailing flag", () => {
   expect(result.flags).toEqual({ tool: "claude", global: "true" });
 });
 
+test("parseArgs reads --statusline as a switch, so a trailing one is not dropped", () => {
+  const result = parseArgs(["install", "sluice", "--statusline"]);
+  expect(result).toEqual({ command: "install", args: ["sluice"], flags: { statusline: "true" } });
+});
+
 test("parseArgs parses list command", () => {
   const result = parseArgs(["list"]);
   expect(result).toEqual({ command: "list", args: [], flags: {} });

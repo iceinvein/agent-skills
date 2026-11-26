@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ActivationMode, SkillManifest } from "../types";
+import type { ActivationMode, InstallOptions, SkillManifest } from "../types";
 import { removeInstalledFiles, runScript, writeBundle } from "./bundle";
 
 type HookEntry = { type: "command"; command: string; skill?: string };
@@ -299,6 +299,62 @@ export async function wireStatusLine(
   await Bun.write(settingsPath, JSON.stringify(settings, null, 2) + "\n");
 }
 
+// Whether the slot currently holds this skill's command, which is how an
+// install from before the opt-in existed is recognised as having one.
+export async function holdsStatusLine(settingsPath: string, skillName: string): Promise<boolean> {
+  if (!existsSync(settingsPath)) return false;
+  const settings: Settings = await Bun.file(settingsPath).json();
+  return ownsStatusLine(settings.statusLine?.command, skillName);
+}
+
+// Sets each key settings.env does not already have, and returns the ones it
+// set. A key someone already chose a value for, whatever the value, is theirs.
+export async function wireEnv(settingsPath: string, env: Record<string, string>): Promise<Record<string, string>> {
+  let settings: Settings = {};
+  if (existsSync(settingsPath)) {
+    settings = await Bun.file(settingsPath).json();
+  }
+  const added: Record<string, string> = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (settings.env !== undefined && key in settings.env) continue;
+    settings.env = { ...settings.env, [key]: value };
+    added[key] = value;
+  }
+  if (Object.keys(added).length === 0) return added;
+  mkdirSync(dirname(settingsPath), { recursive: true });
+  await Bun.write(settingsPath, JSON.stringify(settings, null, 2) + "\n");
+  return added;
+}
+
+// The subset of keys an earlier install recorded that still hold the value it
+// wrote, which a reinstall finds present and so would otherwise forget it owns.
+export async function heldEnv(settingsPath: string, recorded: Record<string, string>): Promise<Record<string, string>> {
+  if (!existsSync(settingsPath)) return {};
+  const settings: Settings = await Bun.file(settingsPath).json();
+  const held: Record<string, string> = {};
+  for (const [key, value] of Object.entries(recorded)) {
+    if (settings.env?.[key] === value) held[key] = value;
+  }
+  return held;
+}
+
+// Takes back keys an install added, each only while it still holds the value
+// written: a changed value is a decision someone made since.
+export async function unwireEnv(settingsPath: string, added: Record<string, string>): Promise<void> {
+  if (!existsSync(settingsPath)) return;
+  const settings: Settings = await Bun.file(settingsPath).json();
+  if (settings.env === undefined) return;
+  let changed = false;
+  for (const [key, value] of Object.entries(added)) {
+    if (settings.env[key] !== value) continue;
+    delete settings.env[key];
+    changed = true;
+  }
+  if (!changed) return;
+  if (Object.keys(settings.env).length === 0) delete settings.env;
+  await Bun.write(settingsPath, JSON.stringify(settings, null, 2) + "\n");
+}
+
 // `scriptPath` is optional because the offline removal path has the skill's
 // name but no manifest to resolve a bundle path from, and the slot names the
 // skill either way.
@@ -323,7 +379,8 @@ export type Adapter = {
     manifest: SkillManifest,
     files: Map<string, string>,
     activation?: ActivationMode,
-    isGlobal?: boolean
+    isGlobal?: boolean,
+    options?: InstallOptions
   ): Promise<string[]>;
   remove(cwd: string, manifest: SkillManifest, installedFiles: string[], isGlobal?: boolean): Promise<void>;
 };
@@ -331,7 +388,7 @@ export type Adapter = {
 export const claudeAdapter: Adapter = {
   name: "claude",
 
-  async install(cwd, manifest, files, activation) {
+  async install(cwd, manifest, files, activation, _isGlobal, options) {
     const installed: string[] = [];
     const config = manifest.install.claude;
     if (!config) return installed;
@@ -399,7 +456,7 @@ export const claudeAdapter: Adapter = {
       }
     }
 
-    if (activation === "global" && manifest.activation?.claudeStatuslineScript && config.bundleRoot) {
+    if (activation === "global" && options?.statusline && manifest.activation?.claudeStatuslineScript && config.bundleRoot) {
       const settingsPath = join(cwd, ".claude/settings.json");
       await wireStatusLine(
         settingsPath,

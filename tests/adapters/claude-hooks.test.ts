@@ -715,8 +715,8 @@ const STATUSLINE_MANIFEST: SkillManifest = {
   },
 };
 
-test("a global install claims an empty statusline slot", async () => {
-  await claudeAdapter.install(TMP, STATUSLINE_MANIFEST, new Map(), "global");
+test("a global install with the statusline opt-in claims an empty slot", async () => {
+  await claudeAdapter.install(TMP, STATUSLINE_MANIFEST, new Map(), "global", false, { statusline: true });
   const contents = await Bun.file(join(TMP, ".claude/settings.json")).json();
   expect(contents.statusLine.command).toContain(
     join(TMP, ".claude/skills/sluice/scripts/statusline-command.sh")
@@ -728,8 +728,15 @@ test("a session install claims nothing", async () => {
   expect(existsSync(join(TMP, ".claude/settings.json"))).toBe(false);
 });
 
-test("removal gives back a slot the install claimed", async () => {
+test("a global install without the statusline opt-in leaves the slot empty", async () => {
+  mkdirSync(join(TMP, ".claude"), { recursive: true });
+  await Bun.write(join(TMP, ".claude/settings.json"), JSON.stringify({ theme: "dark" }));
   await claudeAdapter.install(TMP, STATUSLINE_MANIFEST, new Map(), "global");
+  expect(await Bun.file(join(TMP, ".claude/settings.json")).json()).toEqual({ theme: "dark" });
+});
+
+test("removal gives back a slot the install claimed", async () => {
+  await claudeAdapter.install(TMP, STATUSLINE_MANIFEST, new Map(), "global", false, { statusline: true });
   await claudeAdapter.remove(TMP, STATUSLINE_MANIFEST, []);
   const contents = await Bun.file(join(TMP, ".claude/settings.json")).json();
   expect(contents.statusLine).toBeUndefined();

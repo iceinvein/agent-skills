@@ -2,10 +2,12 @@
 import { test, expect, beforeEach, afterEach, mock } from "bun:test";
 import { updateSkill, updateAllSkills } from "../../src/cli/commands/update";
 import { installSkill } from "../../src/cli/commands/install";
+import { removeSkill } from "../../src/cli/commands/remove";
 import { readLockfile } from "../../src/cli/lockfile";
 import { mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SkillManifest } from "../../src/cli/types";
+import { wireStatusLine } from "../../src/cli/adapters/claude";
 
 const TMP = join(import.meta.dir, ".tmp-update");
 
@@ -16,6 +18,41 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(TMP, { recursive: true, force: true });
 });
+
+const sluiceLike: SkillManifest = {
+  name: "sluice",
+  version: "1.0.0",
+  description: "Routes work",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["claude"],
+  files: { prompt: "SKILL.md" },
+  install: { claude: { prompt: ".claude/skills/sluice/SKILL.md", bundleRoot: ".claude/skills/sluice" } },
+  activation: {
+    modes: ["session", "global"],
+    default: "global",
+    claudeStatuslineScript: "scripts/statusline-command.sh",
+    claudeEnv: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
+  },
+};
+const sluiceFiles = () => new Map([["SKILL.md", "# sluice"]]);
+const settingsAt = (root: string) => join(root, ".claude/settings.json");
+const readSettings = async (root: string) => Bun.file(settingsAt(root)).json();
+
+async function updateSluiceTo(version: string) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock(async (url: string) => {
+    if ((url as string).includes("skill.json")) {
+      return new Response(JSON.stringify({ ...sluiceLike, version }), { status: 200 });
+    }
+    return new Response("# sluice", { status: 200 });
+  }) as any;
+  try {
+    return await updateSkill(TMP, "sluice");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
 
 test("updateSkill re-installs with latest content", async () => {
   // Install v1
@@ -362,4 +399,42 @@ test("updateSkill carries the warnings from removing a dropped tool", async () =
       "The manifest no longer lists claude. Left '.claude/settings.json' in place, removing 'u's SessionStart hook and status line from it; any MCP server entries it owns were not touched.",
     ],
   });
+});
+
+test("updateSkill keeps a statusline opted in at install", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false, { statusline: true });
+  expect((await updateSluiceTo("1.1.0")).ok).toBe(true);
+  expect((await readSettings(TMP)).statusLine.command).toContain(".claude/skills/sluice/scripts/statusline-command.sh");
+  expect((await readLockfile(TMP)).skills.sluice.tools.claude?.statusline).toBe(true);
+});
+
+test("updateSkill keeps a slot claimed before the opt-in existed and records it as opted in", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  await wireStatusLine(settingsAt(TMP), "sluice", join(TMP, ".claude/skills/sluice/scripts/statusline-command.sh"));
+  expect((await updateSluiceTo("1.1.0")).ok).toBe(true);
+  expect((await readSettings(TMP)).statusLine.command).toContain(".claude/skills/sluice/scripts/statusline-command.sh");
+  expect((await readLockfile(TMP)).skills.sluice.tools.claude?.statusline).toBe(true);
+});
+
+test("updateSkill keeps the env key recorded, so a later remove takes it back", async () => {
+  await Bun.write(settingsAt(TMP), JSON.stringify({ theme: "dark" }));
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  expect((await updateSluiceTo("1.1.0")).ok).toBe(true);
+  await removeSkill(TMP, "sluice", false, sluiceLike);
+  expect(await readSettings(TMP)).toEqual({ theme: "dark" });
+});
+
+test("updateSkill leaves an env value changed after the install", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  const settings = await readSettings(TMP);
+  settings.env.CLAUDE_CODE_ENABLE_TODO_TOOLS = "0";
+  await Bun.write(settingsAt(TMP), JSON.stringify(settings));
+  expect((await updateSluiceTo("1.1.0")).ok).toBe(true);
+  expect((await readSettings(TMP)).env).toEqual({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "0" });
+});
+
+test("updateSkill claims no slot for an install that never opted in", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  expect((await updateSluiceTo("1.1.0")).ok).toBe(true);
+  expect((await readSettings(TMP)).statusLine).toBeUndefined();
 });

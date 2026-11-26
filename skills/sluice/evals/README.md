@@ -1,8 +1,8 @@
 # sluice evals
 
-Twenty-five cases for `claude plugin eval`. Eighteen pin the routing decision: which
+Twenty-six cases for `claude plugin eval`. Eighteen pin the routing decision: which
 channel the run names, and whether the behaviour that channel owes actually
-happened. Seven pin what a deep run does after pre-flight, where the question is
+happened. Eight pin what a deep run does after pre-flight, where the question is
 no longer which channel but whether the run keeps going.
 
 | Case | Signal under test | What it pins |
@@ -36,11 +36,12 @@ Execution, where the run is already past both stops:
 | `deep-run-decides-a-non-blocking-choice` | A task leaves a choice open and says either is fine | Decided, written into the record, no task blocked, no decision list at the end |
 | `deep-run-waits-for-a-running-agent` | Every task goes to an implementer agent | A `T2:` labelled dispatch; the handback comes after the last result |
 | `deep-run-fans-out` | Three disjoint tasks under a worktree-per-implementer answer | Three dispatches in one message, then the flip; each task's files merged back into the run's own tree; also the baseline for a time-budget A/B |
+| `deep-run-mirrors-the-task-list` | The same run, in a session with the task tools | One task-list entry per row; each remaining task completed in the list as its row reaches done |
 | `deep-run-hunts-after-the-flip` | Every task done, the flip included | bug-hunter on the plan diff against the spec before the final review; the proven off-by-one fixed test-first; a Hunt section in the record |
 
 ## Running
 
-Twenty-four cases scaffold a small Node repo and then change it, so they need the
+Twenty-five cases scaffold a small Node repo and then change it, so they need the
 scaffold flag and a tool grant. Pin the model, because the eval child does not
 inherit it, and pin the judge, because `--model` does not reach it and the
 `llm` graders otherwise run on Haiku. From the repo root:

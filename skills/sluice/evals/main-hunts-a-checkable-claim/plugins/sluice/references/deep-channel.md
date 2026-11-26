@@ -127,6 +127,23 @@ review mark or a ratified effort already recorded is left alone and a tier is on
 ever raised, so resuming after a compaction cannot rewind the run, and an
 `active` row survives it whether or not its agent did.
 
+Where the session has `TaskCreate` and `TaskUpdate`, mirror the rows into the
+harness task list, which is the progress your partner sees in the session
+without a statusline or a question. One `TaskCreate` per row right after the
+import, and again for every row when a session picks up a run its own list has
+never seen (a new session or a resume starts with an empty list), each named
+`T<id>: <name>` and created in the status the row already holds. Then a
+`TaskUpdate` in the same message as each flip: `active` and `review` are in progress, `done` is completed, `todo` is
+pending, and `blocked` stays in progress with the reason put in its
+description. The list is a view of `run.json`, not a second record: on any
+disagreement `run.json` is right and the list is corrected to it, and nothing
+outside this session can read the list, which is why the board, the hooks and
+`show` never look at it. Where the tools are absent, skip this without
+remark: Claude Code offers them on current models only with
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` set before the session starts, which installing
+this skill with the bunx CLI under global activation (the default) sets unless
+the key already has a value.
+
 The record is the other file, and it holds what a status cannot: the reason
 review went the way it did, the reason a task was downshifted, the reason the
 workspace answer went that way, any finding belonging to a task other than the

@@ -183,6 +183,21 @@ test("validateManifest rejects a non-string activation.claudeStatuslineScript", 
   if (!result.ok) expect(result.error).toContain("claudeStatuslineScript");
 });
 
+test("validateManifest rejects an activation.claudeEnv value that is not a string", () => {
+  const result = validateManifest({
+    name: "sluice",
+    version: "1.0.0",
+    description: "x",
+    author: "a",
+    type: "prompt",
+    tools: ["claude"],
+    install: { claude: { prompt: ".claude/skills/sluice/SKILL.md" } },
+    activation: { modes: ["global"], default: "global", claudeEnv: { CLAUDE_CODE_ENABLE_TODO_TOOLS: 1 } },
+  });
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.error).toContain("activation.claudeEnv.CLAUDE_CODE_ENABLE_TODO_TOOLS");
+});
+
 // Every one of these three is a bundle-relative path, and the install resolves
 // it against bundleRoot. Without one the manifest validates clean and then
 // wires nothing at all, which is the silent no-op this rejects instead.

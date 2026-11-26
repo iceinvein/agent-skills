@@ -175,13 +175,18 @@ test("a global install writes the sluice hook group beside a foreign group and l
   });
 });
 
-test("a global install claims an absent status line for the bundle's statusline script", async () => {
-  await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global");
+test("a global install with the statusline opt-in claims an absent status line for the bundle's statusline script", async () => {
+  await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global", true, { statusline: true });
   const bundle = join(TMP, ".gemini/config/skills/sluice");
   expect(readJson(SETTINGS).statusLine).toEqual({
     type: "command",
     command: `if [ -f '${bundle}/scripts/statusline-command.sh' ]; then bash '${bundle}/scripts/statusline-command.sh'; fi`,
   });
+});
+
+test("a global install without the statusline opt-in claims no status line", async () => {
+  await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global");
+  expect(existsSync(join(TMP, SETTINGS))).toBe(false);
 });
 
 test("a project install writes its hooks into the project's .agents/hooks.json and no status line", async () => {
@@ -267,7 +272,8 @@ test("wireAntigravityStatusLine leaves a foreign status line alone", async () =>
 test("remove takes out the sluice group and our status line and keeps the foreign group", async () => {
   writeJson(GLOBAL_HOOKS, { "orca-status": orcaGroup });
   writeJson(SETTINGS, { theme: "dark" });
-  const installed = await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global");
+  const installed = await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global", true, { statusline: true });
+  expect(readJson(SETTINGS).statusLine).toBeDefined();
   await antigravityAdapter.remove(TMP, globalManifest, installed);
   expect(readJson(GLOBAL_HOOKS)).toEqual({ "orca-status": orcaGroup });
   expect(readJson(SETTINGS)).toEqual({ theme: "dark" });
@@ -276,7 +282,7 @@ test("remove takes out the sluice group and our status line and keeps the foreig
 test("remove leaves a foreign status line in place", async () => {
   const foreign = { type: "command", command: "bash /home/me/my-status.sh" };
   writeJson(SETTINGS, { statusLine: foreign });
-  const installed = await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global");
+  const installed = await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global", true, { statusline: true });
   await antigravityAdapter.remove(TMP, globalManifest, installed);
   expect(readJson(SETTINGS)).toEqual({ statusLine: foreign });
 });
