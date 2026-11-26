@@ -145,7 +145,7 @@ Skills that compose the other audit skills into higher-level workflows.
 | Skill | What it does |
 |-------|--------------|
 | **improve-my-codebase** | Runs every applicable audit skill in parallel against your codebase, ranks findings by convergence (multiple audits agreeing) and per-file rollup, and writes a prioritized improvement report. Default sweeps everything; positional args switch modes (`quick`, `diff`, `interactive`) or narrow scope (`focus <area>`, `module <path>`). |
-| **magpie** | Interactive PR review pipeline. Runs five parallel specialist subagents (security, bugs, performance, code-smells, architecture), dedupes findings, applies a critic rubric, peer-reviews via `codex exec`, and serves an interactive HTML report for selecting findings to post via `gh`, mirrored in a pane beside the chat when the magpie-panel mod is installed. A local mode reviews the current branch diff before a PR exists and hands the findings back in the terminal. Claude Code only. |
+| **magpie** | Interactive PR review pipeline. Runs five parallel specialist subagents (security, bugs, performance, code-smells, architecture), dedupes findings, applies a critic rubric, peer-reviews through a configured provider (`codex`, `claude` or `agy`), and serves an interactive HTML report for selecting findings to post via `gh`, mirrored in a pane beside the chat when the magpie-panel mod is installed. A local mode reviews the current branch diff before a PR exists and hands the findings back in the terminal. Claude Code, Codex and Antigravity. |
 
 ## Commands
 
@@ -203,7 +203,7 @@ If a skill declares activation support and you're installing for Claude Code int
 
 ## Supported Tools
 
-Claude Code, Cursor, Codex, Gemini CLI and Antigravity. Most skills install into each of them; bug-hunter, magpie, migrate, scope-estimate and test-redundancy-auditor are Claude Code only, and the CLI skips the other tools for them. sluice installs on Claude Code, Codex and Antigravity.
+Claude Code, Cursor, Codex, Gemini CLI and Antigravity. Most skills install into each of them; bug-hunter, migrate, scope-estimate and test-redundancy-auditor are Claude Code only, magpie and sluice run on Claude Code, Codex and Antigravity, and the CLI skips the other tools for them.
 
 ## How It Works
 
