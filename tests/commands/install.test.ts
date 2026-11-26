@@ -16,6 +16,26 @@ afterEach(() => {
   rmSync(TMP, { recursive: true, force: true });
 });
 
+const sluiceLike: SkillManifest = {
+  name: "sluice",
+  version: "1.0.0",
+  description: "Routes work",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["claude"],
+  files: { prompt: "SKILL.md" },
+  install: { claude: { prompt: ".claude/skills/sluice/SKILL.md", bundleRoot: ".claude/skills/sluice" } },
+  activation: {
+    modes: ["session", "global"],
+    default: "global",
+    claudeStatuslineScript: "scripts/statusline-command.sh",
+    claudeEnv: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
+  },
+};
+const sluiceFiles = () => new Map([["SKILL.md", "# sluice"]]);
+const settingsAt = (root: string) => join(root, ".claude/settings.json");
+const readSettings = async (root: string) => Bun.file(settingsAt(root)).json();
+
 test("installSkill installs prompt skill to detected tool", async () => {
   const manifest = {
     name: "design-review",
@@ -202,4 +222,39 @@ test("installSkill for claude then codex keeps each tool's record with its own f
     claude: { version: "1.0.0", files: [".claude/skills/y/SKILL.md"] },
     codex: { version: "1.0.0", files: [".agents/skills/y/SKILL.md"] },
   });
+});
+
+test("installSkill records the statusline opt-in in the lockfile", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false, { statusline: true });
+  expect((await readLockfile(TMP)).skills.sluice.tools.claude?.statusline).toBe(true);
+});
+
+test("installSkill without the statusline opt-in records none and claims no slot", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  expect((await readLockfile(TMP)).skills.sluice.tools.claude?.statusline).toBeUndefined();
+  expect((await readSettings(TMP)).statusLine).toBeUndefined();
+});
+
+test("installing again without --statusline keeps the recorded opt-in", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false, { statusline: true });
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  expect((await readLockfile(TMP)).skills.sluice.tools.claude?.statusline).toBe(true);
+});
+
+test("a global install sets a manifest env key the settings lack and records that it added it", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  expect((await readSettings(TMP)).env).toEqual({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" });
+  expect((await readLockfile(TMP)).skills.sluice.tools.claude?.env).toEqual({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" });
+});
+
+test("a global install leaves an env key already set and does not record it", async () => {
+  await Bun.write(settingsAt(TMP), JSON.stringify({ env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "0", OTHER: "x" } }));
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  expect((await readSettings(TMP)).env).toEqual({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "0", OTHER: "x" });
+  expect((await readLockfile(TMP)).skills.sluice.tools.claude?.env).toBeUndefined();
+});
+
+test("a session install sets no env key", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "session", false);
+  expect(existsSync(settingsAt(TMP))).toBe(false);
 });

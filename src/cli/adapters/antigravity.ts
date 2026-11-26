@@ -83,14 +83,20 @@ export async function wireAntigravityStatusLine(settingsPath: string, command: s
   return true;
 }
 
-export async function unwireAntigravityStatusLine(settingsPath: string, bundleDir: string): Promise<void> {
-  if (!existsSync(settingsPath)) return;
+// Whether the status line runs a script from this bundle, which is how an
+// install from before the opt-in existed is recognised as having one.
+export async function holdsAntigravityStatusLine(settingsPath: string, bundleDir: string): Promise<boolean> {
+  if (!existsSync(settingsPath)) return false;
   const settings: Settings = await Bun.file(settingsPath).json();
   const statusLine = settings.statusLine;
   const command =
     typeof statusLine === "object" && statusLine !== null && "command" in statusLine ? statusLine.command : undefined;
-  if (typeof command !== "string" || !command.includes(`${bundleDir}/`)) return;
+  return typeof command === "string" && command.includes(`${bundleDir}/`);
+}
 
+export async function unwireAntigravityStatusLine(settingsPath: string, bundleDir: string): Promise<void> {
+  if (!(await holdsAntigravityStatusLine(settingsPath, bundleDir))) return;
+  const settings: Settings = await Bun.file(settingsPath).json();
   delete settings.statusLine;
   await Bun.write(settingsPath, JSON.stringify(settings, null, 2) + "\n");
 }
@@ -111,7 +117,7 @@ const SETTINGS_PATH = ".gemini/antigravity-cli/settings.json";
 export const antigravityAdapter: Adapter = {
   name: "antigravity",
 
-  async install(cwd, manifest, files, activation) {
+  async install(cwd, manifest, files, activation, _isGlobal, options) {
     const installed: string[] = [];
     const config = manifest.install.antigravity;
     if (!config) return installed;
@@ -157,7 +163,7 @@ export const antigravityAdapter: Adapter = {
       );
       // agy documents no project-scope status line, so only a global install
       // claims one.
-      if (hooks.statusline && isGlobalInstall(config.bundleRoot)) {
+      if (options?.statusline && hooks.statusline && isGlobalInstall(config.bundleRoot)) {
         // Guarded as the hooks are, and as claude.ts guards its status line:
         // this one runs on every redraw.
         const script = shq(join(bundleDir, hooks.statusline));

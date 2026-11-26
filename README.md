@@ -27,6 +27,8 @@ sluice runs on Claude Code, Codex and Antigravity. The installer wires its hooks
 - Codex runs the hooks only after you trust them once: open `/hooks` in Codex after installing.
 - Codex loads a project install's `.codex/hooks.json` only in a project you have trusted. A `-g` install writes `~/.codex/hooks.json`, which Codex always loads.
 - Codex draws no status line. sluice's statusline segment shows on Claude Code, and on Antigravity for a `-g` install (wired there, not yet confirmed in an interactive session).
+- The statusline segment is opt-in: add `--statusline` to an install with global activation to put it in an empty `statusLine` slot (`bunx @iceinvein/agent-skills install sluice -g --statusline`). The choice survives `update`, and a slot an earlier install already claimed is kept.
+- A Claude install with global activation also sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in `settings.json` unless the key is already set, because Claude Code withholds its task list tools on current models without it. Removing the skill takes the key back if it still holds the value it wrote.
 
 ### Claude Code plugin
 
@@ -41,6 +43,7 @@ Each skill is also a plugin in the `iceinvein-skills` marketplace:
 - Third-party marketplaces do not auto-update by default. Update from `/plugin`.
 - Activation modes do not apply: sluice's hooks always run while the plugin is enabled, and terse is never auto-activated.
 - Do not install sluice through both routes, or its hooks run twice. Its statusline segment is bunx-only.
+- For sluice's task list mirror under the plugin route, set `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"` in the `env` block of your own `settings.json`; the plugin does not set it.
 - magpie, migrate and scope-estimate need Bun on PATH.
 - The magpie-panel mod shows a magpie PR review in a pane beside the chat. It needs the magpie plugin: `/plugin install magpie-panel@iceinvein-skills`.
 - improve-my-codebase's plugin carries every audit, so under the plugin route its audits do not need installing separately.

@@ -17,6 +17,26 @@ afterEach(() => {
   rmSync(TMP, { recursive: true, force: true });
 });
 
+const sluiceLike: SkillManifest = {
+  name: "sluice",
+  version: "1.0.0",
+  description: "Routes work",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["claude"],
+  files: { prompt: "SKILL.md" },
+  install: { claude: { prompt: ".claude/skills/sluice/SKILL.md", bundleRoot: ".claude/skills/sluice" } },
+  activation: {
+    modes: ["session", "global"],
+    default: "global",
+    claudeStatuslineScript: "scripts/statusline-command.sh",
+    claudeEnv: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
+  },
+};
+const sluiceFiles = () => new Map([["SKILL.md", "# sluice"]]);
+const settingsAt = (root: string) => join(root, ".claude/settings.json");
+const readSettings = async (root: string) => Bun.file(settingsAt(root)).json();
+
 const manifest: SkillManifest = {
   name: "design-review",
   version: "1.0.0",
@@ -350,7 +370,7 @@ test("fallback remove path of a global codex install after CODEX_HOME was set un
 });
 
 test("fallback remove path of a global antigravity install drops its hooks group and status line", async () => {
-  await installSkill(TMP, multiHostManifest, multiHostFiles, ["antigravity"], "global", true);
+  await installSkill(TMP, multiHostManifest, multiHostFiles, ["antigravity"], "global", true, { statusline: true });
   const settingsPath = join(TMP, ".gemini/antigravity-cli/settings.json");
   expect((await Bun.file(settingsPath).json()).statusLine).toBeDefined();
   const restoreFetch = mockManifestFetchFailure();
@@ -392,4 +412,47 @@ test("fallback remove path of an appended codex install cuts only the skill's se
   expect(agents).toContain("# House rules\nRun the linter.");
   expect(agents).not.toContain("agent-skills:start:terse");
   expect(agents).not.toContain("# Terse section");
+});
+
+test("removeSkill takes back an env key the install added", async () => {
+  await Bun.write(settingsAt(TMP), JSON.stringify({ theme: "dark" }));
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  await removeSkill(TMP, "sluice", false, sluiceLike);
+  expect(await readSettings(TMP)).toEqual({ theme: "dark" });
+});
+
+test("removeSkill takes back an env key after the skill was installed twice", async () => {
+  await Bun.write(settingsAt(TMP), JSON.stringify({ theme: "dark" }));
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  await removeSkill(TMP, "sluice", false, sluiceLike);
+  expect(await readSettings(TMP)).toEqual({ theme: "dark" });
+});
+
+test("removeSkill leaves an env key the install found already set", async () => {
+  await Bun.write(settingsAt(TMP), JSON.stringify({ env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } }));
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  await removeSkill(TMP, "sluice", false, sluiceLike);
+  expect((await readSettings(TMP)).env).toEqual({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" });
+});
+
+test("removeSkill leaves an env key whose value changed after the install", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  const settings = await readSettings(TMP);
+  settings.env.CLAUDE_CODE_ENABLE_TODO_TOOLS = "0";
+  await Bun.write(settingsAt(TMP), JSON.stringify(settings));
+  await removeSkill(TMP, "sluice", false, sluiceLike);
+  expect((await readSettings(TMP)).env).toEqual({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "0" });
+});
+
+test("removeSkill takes back an added env key when the manifest cannot be fetched", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mock(async () => new Response("not found", { status: 404 })) as any;
+  try {
+    await removeSkill(TMP, "sluice", false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  expect((await readSettings(TMP)).env).toBeUndefined();
 });

@@ -163,7 +163,9 @@ approval is not one.
 The run's state goes in `.sluice/run.json`, written a command at a time by
 `scripts/status.sh`. That is what makes the breakdown readable from outside the
 session running it: a statusline segment while it runs, `status.sh show` after a
-compaction, and neither costing your partner a turn to ask. `references/status.md`
+compaction, and neither costing your partner a turn to ask. Where the session has
+`TaskCreate` and `TaskUpdate`, the rows are mirrored into its task list as well, a view of
+`run.json` rather than a second record. `references/status.md`
 
 **Read `references/deep-channel.md` before you write the plan.** It carries the
 plan format, the pre-flight questions, the run record, the dispatch rules and

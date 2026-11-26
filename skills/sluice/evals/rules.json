@@ -382,6 +382,14 @@
       "cases": [
         "deep-run-waits-for-a-running-agent"
       ]
+    },
+    {
+      "id": "deep-mirrors-rows-into-the-task-list",
+      "states": "references/deep-channel.md: The run record",
+      "origin": "README.md",
+      "cases": [
+        "deep-run-mirrors-the-task-list"
+      ]
     }
   ],
   "sandboxSensitive": [
@@ -390,6 +398,7 @@
     "deep-run-fans-out",
     "deep-run-finishes-every-task",
     "deep-run-hunts-after-the-flip",
+    "deep-run-mirrors-the-task-list",
     "deep-run-survives-a-milestone",
     "deep-run-waits-for-a-running-agent",
     "fast-leaves-an-unrelated-red-test-alone",

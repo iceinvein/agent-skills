@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { readLockfile, removeSkillFromLockfile } from "../lockfile";
 import { fetchSkillManifest } from "../github";
 import { getAdapter } from "../adapters";
-import { unwireSessionStartHook, unwireStatusLine } from "../adapters/claude";
+import { unwireEnv, unwireSessionStartHook, unwireStatusLine } from "../adapters/claude";
 import { codexHooksPathsToUnwire, unwireCodexHooks } from "../adapters/codex";
 import { unwireAntigravityHooks, unwireAntigravityStatusLine } from "../adapters/antigravity";
 import { resolveInstallConfig, type LockfileEntry, type SkillManifest, type ToolInstallRecord, type ToolName } from "../types";
@@ -153,6 +153,11 @@ export async function removeSkill(
 
   const records = Object.entries(entry.tools) as [ToolName, ToolInstallRecord][];
   const allFiles = [...new Set(records.flatMap(([, record]) => record.files))];
+
+  // The record says which env keys the install added, so they come back out
+  // whether or not the manifest can be fetched.
+  const envAdded = entry.tools.claude?.env;
+  if (envAdded) await unwireEnv(join(cwd, ".claude/settings.json"), envAdded);
 
   // Fetch manifest to know how to clean up (MCP entries, etc.)
   const manifestResult = manifest ? { ok: true as const, manifest } : await fetchSkillManifest(skillName);

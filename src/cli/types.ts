@@ -24,6 +24,10 @@ export type ActivationConfig = {
   // Bundle-relative scripts for hosts other than Claude, each resolved against
   // that host's own bundleRoot.
   hooks?: { sessionStart?: string; stop?: string; statusline?: string };
+  // Environment variables a global Claude install sets in settings.json. A key
+  // already present is left as it is; only keys the install added are taken
+  // back on removal, and only while they still hold the value it wrote.
+  claudeEnv?: Record<string, string>;
 };
 
 const HOST_HOOK_KEYS = ["sessionStart", "stop", "statusline"] as const;
@@ -84,6 +88,17 @@ export type ToolInstallRecord = {
   files: string[];
   version: string;
   activation?: ActivationMode;
+  // The person asked for the status line at install. Kept so an update
+  // re-wires it without being asked again.
+  statusline?: true;
+  // Env keys this install added to settings.json, with the value written, so
+  // removal takes back exactly those.
+  env?: Record<string, string>;
+};
+
+// Choices made on the command line that an adapter acts on.
+export type InstallOptions = {
+  statusline?: boolean;
 };
 
 // One record per tool, since each tool is installed by its own command and can
@@ -214,6 +229,16 @@ export function validateManifest(data: unknown): ValidationResult {
     }
     if (a.claudeStatuslineScript !== undefined && typeof a.claudeStatuslineScript !== "string") {
       return { ok: false, error: "'activation.claudeStatuslineScript' must be a string" };
+    }
+    if (a.claudeEnv !== undefined) {
+      if (typeof a.claudeEnv !== "object" || a.claudeEnv === null || Array.isArray(a.claudeEnv)) {
+        return { ok: false, error: "'activation.claudeEnv' must be an object" };
+      }
+      for (const [key, value] of Object.entries(a.claudeEnv as Record<string, unknown>)) {
+        if (typeof value !== "string") {
+          return { ok: false, error: `'activation.claudeEnv.${key}' must be a string` };
+        }
+      }
     }
 
     // All three are bundle-relative paths the install resolves against

@@ -40,7 +40,7 @@ type ParsedArgs = {
   flags: Record<string, string>;
 };
 
-const BOOLEAN_FLAGS = new Set(["global", "g", "all", "dry-run"]);
+const BOOLEAN_FLAGS = new Set(["global", "g", "all", "dry-run", "statusline"]);
 
 export function parseArgs(argv: string[]): ParsedArgs {
   if (argv.length === 0) return { command: "help", args: [], flags: {} };
@@ -74,7 +74,7 @@ function printHelp() {
 @iceinvein/agent-skills — Install agent skills into AI coding tools
 
 Usage:
-  agent-skills install <skill> [<skill> ...]  [--tool <tool>] [--activation <mode>] [-g]  Install one or more skills
+  agent-skills install <skill> [<skill> ...]  [--tool <tool>] [--activation <mode>] [--statusline] [-g]  Install one or more skills
   agent-skills install                         [--tool <tool>] [-g]   No args: opens interactive picker
   agent-skills browse                          [--tool <tool>] [-g]   Alias for 'install' with picker
   agent-skills remove  <skill>  [-g]                   Remove a skill
@@ -90,6 +90,7 @@ Flags:
   -g, --global    Install to home directory (available in all projects)
   --dry-run       With bump --all: check without writing (exit 1 if unbumped)
   --activation <mode>  Set activation mode for skills that support it (session or global)
+  --statusline    With a global activation: put the skill's status line in an empty statusLine slot
 `);
 }
 
@@ -108,6 +109,7 @@ function printInstalled(result: Record<string, string[]>, skipped: string[]) {
 type InstallFlags = {
   tool?: string;
   activation?: string;
+  statusline?: string;
 };
 
 const TOOL_DIRS: Partial<Record<ToolName, string>> = {
@@ -196,7 +198,9 @@ async function installOne(
     }
   }
 
-  const result = await installSkill(installDir, manifest, filesResult, targetTools, activation, isGlobal);
+  const result = await installSkill(installDir, manifest, filesResult, targetTools, activation, isGlobal, {
+    statusline: flags.statusline !== undefined,
+  });
   if (!result.ok) {
     console.error(`Error: ${result.error}`);
     return false;
