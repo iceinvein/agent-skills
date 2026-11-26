@@ -22,6 +22,12 @@ bunx @iceinvein/agent-skills install                         # no args: opens pi
 
 Auto-detects Claude Code, Cursor, Codex, or Gemini CLI. Antigravity is not auto-detected; install for it with `--tool antigravity`. Use `--tool claude` to target one, `-g` to install globally.
 
+sluice runs on Claude Code, Codex and Antigravity. The installer wires its hooks on each when activation is `global` (the default); a `session` install wires none. Host notes:
+
+- Codex runs the hooks only after you trust them once: open `/hooks` in Codex after installing.
+- Codex loads a project install's `.codex/hooks.json` only in a project you have trusted. A `-g` install writes `~/.codex/hooks.json`, which Codex always loads.
+- Codex draws no status line. sluice's statusline segment shows on Claude Code, and on Antigravity for a `-g` install (wired there, not yet confirmed in an interactive session).
+
 ### Claude Code plugin
 
 Each skill is also a plugin in the `iceinvein-skills` marketplace:
@@ -130,7 +136,7 @@ Skills that shape how work gets done rather than analyzing code.
 
 | Skill | What it does |
 |-------|--------------|
-| **sluice** | Routes work by change shape into four channels (`bypass`, `fast`, `main`, `deep`) and applies only the rules each channel needs, so a one-line fix does not pay the cost of a multi-subsystem build. Eight rules live as one-liners in the router; the full treatment sits in references read only on friction. Each run closes with a ledger read out of the session transcript: elapsed, tools, tokens, and what every dispatched agent cost. Claude Code only. Conflicts with the superpowers plugin, which requires its own fixed pipeline up front for anything that adds to or changes what the software does, not just code edits; disable superpowers before installing. |
+| **sluice** | Routes work by change shape into four channels (`bypass`, `fast`, `main`, `deep`) and applies only the rules each channel needs, so a one-line fix does not pay the cost of a multi-subsystem build. Eight rules live as one-liners in the router; the full treatment sits in references read only on friction. Each run closes with a ledger read out of the session transcript: elapsed, tools, tokens, and what every dispatched agent cost. Runs on Claude Code, Codex and Antigravity. Conflicts with the superpowers plugin, which requires its own fixed pipeline up front for anything that adds to or changes what the software does, not just code edits; disable superpowers before installing. |
 
 ### Orchestration
 
@@ -139,7 +145,7 @@ Skills that compose the other audit skills into higher-level workflows.
 | Skill | What it does |
 |-------|--------------|
 | **improve-my-codebase** | Runs every applicable audit skill in parallel against your codebase, ranks findings by convergence (multiple audits agreeing) and per-file rollup, and writes a prioritized improvement report. Default sweeps everything; positional args switch modes (`quick`, `diff`, `interactive`) or narrow scope (`focus <area>`, `module <path>`). |
-| **magpie** | Interactive PR review pipeline. Runs five parallel specialist subagents (security, bugs, performance, code-smells, architecture), dedupes findings, applies a critic rubric, peer-reviews via `codex exec`, and serves an interactive HTML report for selecting findings to post via `gh`, mirrored in a pane beside the chat when the magpie-panel mod is installed. A local mode reviews the current branch diff before a PR exists and hands the findings back in the terminal. Claude Code only. |
+| **magpie** | Interactive PR review pipeline. Runs five parallel specialist subagents (security, bugs, performance, code-smells, architecture), dedupes findings, applies a critic rubric, peer-reviews through a configured provider (`codex`, `claude` or `agy`), and serves an interactive HTML report for selecting findings to post via `gh`, mirrored in a pane beside the chat when the magpie-panel mod is installed. A local mode reviews the current branch diff before a PR exists and hands the findings back in the terminal. Claude Code, Codex and Antigravity. |
 
 ## Commands
 
@@ -197,7 +203,7 @@ If a skill declares activation support and you're installing for Claude Code int
 
 ## Supported Tools
 
-Claude Code, Cursor, Codex and Gemini CLI. Most skills install into all four; bug-hunter, magpie, migrate, scope-estimate, sluice and test-redundancy-auditor are Claude Code only, and the CLI skips the other tools for them.
+Claude Code, Cursor, Codex, Gemini CLI and Antigravity. Most skills install into each of them; bug-hunter, migrate, scope-estimate and test-redundancy-auditor are Claude Code only, magpie and sluice run on Claude Code, Codex and Antigravity, and the CLI skips the other tools for them.
 
 ## How It Works
 
