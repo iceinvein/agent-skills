@@ -469,7 +469,8 @@ on stdin and draws the run and nothing else. Without the flag the slot is never
 touched: the bar is the one setting everyone sees on every keystroke, so it is
 asked for rather than assumed. The choice is kept in the lockfile, so an update
 re-wires it unasked, and a slot an install claimed before the flag existed counts
-as asked for. A slot already holding someone
+as asked for. An install given `--no-statusline` gives the slot back and
+clears the choice, so later updates leave it empty. A slot already holding someone
 else's command is never touched, on install or on removal, and the one the
 install claimed is given back when the skill is removed, including on the
 removal path that has no manifest to read.

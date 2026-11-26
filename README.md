@@ -27,7 +27,7 @@ sluice runs on Claude Code, Codex and Antigravity. The installer wires its hooks
 - Codex runs the hooks only after you trust them once: open `/hooks` in Codex after installing.
 - Codex loads a project install's `.codex/hooks.json` only in a project you have trusted. A `-g` install writes `~/.codex/hooks.json`, which Codex always loads.
 - Codex draws no status line. sluice's statusline segment shows on Claude Code, and on Antigravity for a `-g` install (wired there, not yet confirmed in an interactive session).
-- The statusline segment is opt-in: add `--statusline` to an install with global activation to put it in an empty `statusLine` slot (`bunx @iceinvein/agent-skills install sluice -g --statusline`). The choice survives `update`, and a slot an earlier install already claimed is kept.
+- The statusline segment is opt-in: add `--statusline` to an install with global activation to put it in an empty `statusLine` slot (`bunx @iceinvein/agent-skills install sluice -g --statusline`). The choice survives `update`, and a slot an earlier install already claimed is kept. `--no-statusline` on a later install gives the slot back and clears the choice, so updates leave it empty.
 - A Claude install with global activation also sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in `settings.json` unless the key is already set, because Claude Code withholds its task list tools on current models without it. Removing the skill takes the key back if it still holds the value it wrote.
 
 ### Claude Code plugin

@@ -97,6 +97,8 @@ export type ToolInstallRecord = {
 };
 
 // Choices made on the command line that an adapter acts on.
+// statusline is three-way: true opts in, false opts out and gives back a slot
+// the skill holds, and absent keeps whatever an earlier install chose.
 export type InstallOptions = {
   statusline?: boolean;
 };

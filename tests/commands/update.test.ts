@@ -433,6 +433,13 @@ test("updateSkill leaves an env value changed after the install", async () => {
   expect((await readSettings(TMP)).env).toEqual({ CLAUDE_CODE_ENABLE_TODO_TOOLS: "0" });
 });
 
+test("updateSkill claims no slot after the opt-out", async () => {
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false, { statusline: true });
+  await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false, { statusline: false });
+  expect((await updateSluiceTo("1.1.0")).ok).toBe(true);
+  expect((await readSettings(TMP)).statusLine).toBeUndefined();
+});
+
 test("updateSkill claims no slot for an install that never opted in", async () => {
   await installSkill(TMP, sluiceLike, sluiceFiles(), ["claude"], "global", false);
   expect((await updateSluiceTo("1.1.0")).ok).toBe(true);

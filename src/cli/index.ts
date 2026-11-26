@@ -40,7 +40,7 @@ type ParsedArgs = {
   flags: Record<string, string>;
 };
 
-const BOOLEAN_FLAGS = new Set(["global", "g", "all", "dry-run", "statusline"]);
+const BOOLEAN_FLAGS = new Set(["global", "g", "all", "dry-run", "statusline", "no-statusline"]);
 
 export function parseArgs(argv: string[]): ParsedArgs {
   if (argv.length === 0) return { command: "help", args: [], flags: {} };
@@ -74,7 +74,7 @@ function printHelp() {
 @iceinvein/agent-skills — Install agent skills into AI coding tools
 
 Usage:
-  agent-skills install <skill> [<skill> ...]  [--tool <tool>] [--activation <mode>] [--statusline] [-g]  Install one or more skills
+  agent-skills install <skill> [<skill> ...]  [--tool <tool>] [--activation <mode>] [--statusline | --no-statusline] [-g]  Install one or more skills
   agent-skills install                         [--tool <tool>] [-g]   No args: opens interactive picker
   agent-skills browse                          [--tool <tool>] [-g]   Alias for 'install' with picker
   agent-skills remove  <skill>  [-g]                   Remove a skill
@@ -91,6 +91,7 @@ Flags:
   --dry-run       With bump --all: check without writing (exit 1 if unbumped)
   --activation <mode>  Set activation mode for skills that support it (session or global)
   --statusline    With a global activation: put the skill's status line in an empty statusLine slot
+  --no-statusline Give back a statusLine slot the skill holds; later installs and updates leave it empty
 `);
 }
 
@@ -110,6 +111,7 @@ type InstallFlags = {
   tool?: string;
   activation?: string;
   statusline?: string;
+  "no-statusline"?: string;
 };
 
 const TOOL_DIRS: Partial<Record<ToolName, string>> = {
@@ -199,7 +201,7 @@ async function installOne(
   }
 
   const result = await installSkill(installDir, manifest, filesResult, targetTools, activation, isGlobal, {
-    statusline: flags.statusline !== undefined,
+    statusline: flags.statusline !== undefined ? true : flags["no-statusline"] !== undefined ? false : undefined,
   });
   if (!result.ok) {
     console.error(`Error: ${result.error}`);
@@ -217,6 +219,10 @@ async function main() {
   switch (command) {
     case "install":
     case "browse": {
+      if (flags.statusline !== undefined && flags["no-statusline"] !== undefined) {
+        console.error("Error: --statusline and --no-statusline cannot be given together");
+        process.exit(1);
+      }
       const installDir = resolveInstallDir(flags);
       const isGlobal = installDir === homedir();
 

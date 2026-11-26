@@ -171,6 +171,9 @@ export const antigravityAdapter: Adapter = {
         await wireAntigravityStatusLine(join(cwd, SETTINGS_PATH), command);
       }
     }
+    if (options?.statusline === false && config.bundleRoot && isGlobalInstall(config.bundleRoot)) {
+      await unwireAntigravityStatusLine(join(cwd, SETTINGS_PATH), join(cwd, config.bundleRoot));
+    }
 
     return installed;
   },

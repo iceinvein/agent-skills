@@ -189,6 +189,13 @@ test("a global install without the statusline opt-in claims no status line", asy
   expect(existsSync(join(TMP, SETTINGS))).toBe(false);
 });
 
+test("a global install with the statusline opt-out gives back the status line it claimed", async () => {
+  writeJson(SETTINGS, { theme: "dark" });
+  await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global", true, { statusline: true });
+  await antigravityAdapter.install(TMP, globalManifest, hookedFiles(), "global", true, { statusline: false });
+  expect(readJson(SETTINGS)).toEqual({ theme: "dark" });
+});
+
 test("a project install writes its hooks into the project's .agents/hooks.json and no status line", async () => {
   await antigravityAdapter.install(TMP, projectManifest, hookedFiles(), "global");
   const bundle = join(TMP, ".agents/skills/sluice");

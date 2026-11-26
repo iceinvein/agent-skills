@@ -36,7 +36,7 @@ export async function installSkill(
 
   for (const tool of compatibleTools) {
     const adapter = getAdapter(tool);
-    const statusline = options.statusline === true || previous[tool]?.statusline === true;
+    const statusline = options.statusline ?? previous[tool]?.statusline === true;
     const config = manifest.install[tool];
     const resolved = config
       ? { ...manifest, install: { ...manifest.install, [tool]: resolveInstallConfig(config, isGlobal) } }
