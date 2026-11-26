@@ -596,6 +596,25 @@ describe("sluice test-first prices a test before it is written", () => {
 		expect(quoted.some((q) => /to be safe|just in case/.test(q))).toBe(true);
 	});
 
+	// Measured on three repos (2026-11): agents padded suites with tests that
+	// re-checked an existing test's input partition, inputs the code never told
+	// apart, and a shared check's whole table re-run through each new caller.
+	test("an existing test on the same partition is extended, not joined", () => {
+		const search = paras.find((p) => /search the existing tests/i.test(p));
+		expect(search).toBeDefined();
+		expect(search).toMatch(/extend|row/i);
+	});
+
+	test("inputs the code does not branch on are one test", () => {
+		expect(flat).toMatch(/does not branch on are one test/);
+	});
+
+	test("a shared check is tested in full at its owner, and once per caller for wiring", () => {
+		const owner = paras.find((p) => /owns? the rule|rule .* owns/i.test(p));
+		expect(owner).toBeDefined();
+		expect(owner).toMatch(/wired/i);
+	});
+
 	test("the router's test-first line names the padding direction too", () => {
 		const bullet = section(SKILL, "The rules")
 			.split("\n- ")
