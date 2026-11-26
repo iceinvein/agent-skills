@@ -51,6 +51,18 @@ function it calls. Keep helpers that exist only for tests inside the test
 files. If a production class grows a method whose only caller is a test
 reaching inside it, the test has started reshaping your design.
 
+**Search the existing tests before writing a new one.** If one already pins
+this behaviour on this input partition, extend it or add a row to its table
+rather than starting a test beside it. Inputs the code does not branch on are
+one test: a missing field and an empty one that decode to the same value take
+the same path, and a second test for them catches nothing the first does not.
+
+**Test a rule where it lives.** When a shared check owns the rule (a scoped
+read, a middleware, a policy), its full table of cases belongs once, beside
+that check. A new caller owes one refused case and one allowed case, enough to
+show it is wired to the check. Running the owner's table again through every
+caller adds tests that fail together and find no bug the owner's table misses.
+
 **A test goes when the behaviour it pinned is gone.** Delete it alongside the
 code, in the same commit, like anything else the change orphaned. Two tests
 pinning one behaviour are a test and a maintenance bill, so keep the clearer.
