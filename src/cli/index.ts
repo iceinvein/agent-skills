@@ -298,6 +298,12 @@ async function main() {
             } else {
               console.log(`  ✓ ${r.name} v${r.from} → v${r.to}`);
             }
+            if (r.ok && r.skipped.length > 0) {
+              console.log(`    ⊘ removed from ${r.skipped.join(", ")}, which v${r.to} no longer supports`);
+            }
+            if (r.ok) {
+              for (const warning of r.warnings) console.warn(`    ⚠ ${warning}`);
+            }
           }
         }
 
@@ -330,6 +336,10 @@ async function main() {
       } else {
         console.log(`✓ Updated '${skillName}' from v${result.from} to v${result.to}`);
       }
+      if (result.skipped.length > 0) {
+        console.log(`⊘ Removed from ${result.skipped.join(", ")}, which v${result.to} no longer supports`);
+      }
+      for (const warning of result.warnings) console.warn(`⚠ ${warning}`);
       break;
     }
 

@@ -1091,3 +1091,98 @@ describe("run-stats: resolving the transcript from the session id", () => {
 		expect(err).toContain("transcript not found");
 	});
 });
+
+describe("run-stats: the session on another host", () => {
+	const FIXTURES = join(import.meta.dir, "fixtures", "sluice-transcript");
+	const CODEX_SESSION = "01b0c0de-0000-7000-8000-000000000001";
+	const CODEX_AGENT = "01b0c0de-0000-7000-8000-00000000a9e1";
+	const AGY_SESSION = "7c1e0000-0000-4000-8000-00000000a9e1";
+	const AGY_AGENT = "7c1e0000-0000-4000-8000-00000000a9e2";
+
+	/** Run with no --transcript under a fake HOME, every host variable cleared but the ones given. */
+	async function runAs(vars: Record<string, string>): Promise<{ code: number; out: string; err: string }> {
+		const env: Record<string, string> = {};
+		for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
+		for (const k of ["CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CODEX_THREAD_ID", "CODEX_HOME", "ANTIGRAVITY_CONVERSATION_ID", "SLUICE_HOST"]) delete env[k];
+		const cwd = mkdtempSync(join(tmpdir(), "sluice-stats-cwd-"));
+		const proc = Bun.spawn(["bash", SCRIPT], { cwd, stdout: "pipe", stderr: "pipe", env: { ...env, ...vars } });
+		const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+		return { code: await proc.exited, out, err };
+	}
+
+	function codexHome(rollout: string): string {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const dir = join(home, ".codex", "sessions", "2026", "11", "25");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, `rollout-2026-11-25T10-00-00-${CODEX_SESSION}.jsonl`), rollout);
+		writeFileSync(
+			join(dir, `rollout-2026-11-25T10-00-07-${CODEX_AGENT}.jsonl`),
+			readFileSync(join(FIXTURES, "codex-agent.jsonl"), "utf8"),
+		);
+		return home;
+	}
+
+	function agyHome(): string {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		for (const [id, fixture] of [[AGY_SESSION, "agy-transcript.jsonl"], [AGY_AGENT, "agy-agent.jsonl"]]) {
+			const dir = join(home, ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs");
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "transcript_full.jsonl"), readFileSync(join(FIXTURES, fixture), "utf8"));
+		}
+		return home;
+	}
+
+	test("codex: reports the fast route from the session's rollout", async () => {
+		const home = codexHome(readFileSync(join(FIXTURES, "codex-rollout.jsonl"), "utf8"));
+		const { code, out, err } = await runAs({ HOME: home, CODEX_THREAD_ID: CODEX_SESSION });
+		expect(err).toBe("");
+		expect(code).toBe(0);
+		expect(out).toContain("channel   fast\n");
+	});
+
+	// 321 + 45, the two responses after the route call.
+	test("codex: the token total is the session's output tokens", async () => {
+		const home = codexHome(readFileSync(join(FIXTURES, "codex-rollout.jsonl"), "utf8"));
+		const { out } = await runAs({ HOME: home, CODEX_THREAD_ID: CODEX_SESSION });
+		expect(out).toContain("tokens    366 out");
+	});
+
+	test("codex: the dispatched agent's output tokens are on its own row", async () => {
+		const home = codexHome(readFileSync(join(FIXTURES, "codex-rollout.jsonl"), "utf8"));
+		const { out } = await runAs({ HOME: home, CODEX_THREAD_ID: CODEX_SESSION });
+		expect(out).toMatch(/\n  agent +gpt-test-mini +~30 +- +1 tools/);
+	});
+
+	test("antigravity: reports the fast route from the conversation's transcript", async () => {
+		const { code, out, err } = await runAs({ HOME: agyHome(), ANTIGRAVITY_CONVERSATION_ID: AGY_SESSION });
+		expect(err).toBe("");
+		expect(code).toBe(0);
+		expect(out).toContain("channel   fast\n");
+	});
+
+	// 40 + 120 + 60 + 12, every planner response from the route call on.
+	test("antigravity: the token total is the conversation's output tokens", async () => {
+		const { out } = await runAs({ HOME: agyHome(), ANTIGRAVITY_CONVERSATION_ID: AGY_SESSION });
+		expect(out).toContain("tokens    232 out");
+	});
+
+	test("antigravity: the dispatched agent's output tokens are on its own row", async () => {
+		const { out } = await runAs({ HOME: agyHome(), ANTIGRAVITY_CONVERSATION_ID: AGY_SESSION });
+		expect(out).toMatch(/\n  agent +gemini-test +~25 +- +0 tools/);
+	});
+
+	test("an unrecognised transcript exits 1 with the translator's message", async () => {
+		const home = codexHome('{"type":"something_else","payload":{}}\n');
+		const { code, out, err } = await runAs({ HOME: home, CODEX_THREAD_ID: CODEX_SESSION });
+		expect(code).toBe(1);
+		expect(out).toBe("");
+		expect(err).toContain("transcript format not recognised for codex");
+	});
+
+	test("a session id that would climb out of the temp directory is refused", async () => {
+		const { code, out, err } = await runAs({ HOME: mkdtempSync(join(tmpdir(), "sluice-home-")), CODEX_THREAD_ID: "../escape" });
+		expect(code).toBe(1);
+		expect(out).toBe("");
+		expect(err).toContain("session id ../escape is not a file name");
+	});
+});

@@ -334,3 +334,87 @@ test("resolveInstallConfig keeps the project paths for a project install", () =>
     global: { prompt: ".codex/skills/magpie/SKILL.md", bundleRoot: ".codex/skills/magpie" },
   });
 });
+
+// Host hooks are bundle-relative paths for hosts other than Claude, so they
+// need a non-Claude tool to name a bundleRoot to resolve against.
+const hostHooksManifest = (activation: Record<string, unknown>, install?: Record<string, unknown>) => ({
+  name: "sluice",
+  version: "1.0.0",
+  description: "x",
+  author: "a",
+  type: "prompt",
+  tools: ["claude", "codex"],
+  install: install ?? {
+    claude: { prompt: ".claude/skills/sluice/SKILL.md", bundleRoot: ".claude/skills/sluice" },
+    codex: { prompt: ".agents/skills/sluice/SKILL.md", bundleRoot: ".agents/skills/sluice" },
+  },
+  activation: { modes: ["global"], default: "global", ...activation },
+});
+
+test("validateManifest accepts activation.hooks naming sessionStart, stop and statusline scripts", () => {
+  const result = validateManifest(
+    hostHooksManifest({
+      hooks: { sessionStart: "scripts/start.sh", stop: "scripts/stop.sh", statusline: "scripts/status.sh" },
+    }),
+  );
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.manifest.activation?.hooks).toEqual({
+      sessionStart: "scripts/start.sh",
+      stop: "scripts/stop.sh",
+      statusline: "scripts/status.sh",
+    });
+  }
+});
+
+test("validateManifest rejects an activation.hooks that is not an object", () => {
+  const result = validateManifest(hostHooksManifest({ hooks: "scripts/start.sh" }));
+  expect(result).toEqual({ ok: false, error: "'activation.hooks' must be an object" });
+});
+
+test("validateManifest rejects a non-string activation.hooks entry", () => {
+  const result = validateManifest(hostHooksManifest({ hooks: { stop: 3 } }));
+  expect(result).toEqual({ ok: false, error: "'activation.hooks.stop' must be a string" });
+});
+
+// A later manifest may add a hook key this CLI does not know. Failing on it
+// would stop the skill installing for every tool, Claude included.
+test("validateManifest drops an unknown key in activation.hooks and keeps the known ones", () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const result = validateManifest(
+      hostHooksManifest({ hooks: { stop: "scripts/stop.sh", preToolUse: "scripts/x.sh" } }),
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.manifest.activation?.hooks).toEqual({ stop: "scripts/stop.sh" });
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test("validateManifest warns naming the unknown activation.hooks key it drops", () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    validateManifest(hostHooksManifest({ hooks: { stop: "scripts/stop.sh", preToolUse: "scripts/x.sh" } }));
+    const written = warn.mock.calls.map((args) => args.join(" "));
+    expect(written.some((line) => line.includes("activation.hooks.preToolUse"))).toBe(true);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test("validateManifest rejects activation.hooks when only claude has a bundleRoot", () => {
+  const result = validateManifest(
+    hostHooksManifest(
+      { hooks: { stop: "scripts/stop.sh" } },
+      {
+        claude: { prompt: ".claude/skills/sluice/SKILL.md", bundleRoot: ".claude/skills/sluice" },
+        codex: { prompt: ".agents/skills/sluice/SKILL.md" },
+      },
+    ),
+  );
+  expect(result).toEqual({
+    ok: false,
+    error: "'activation.hooks' is resolved against a tool's 'bundleRoot', and none is set",
+  });
+});

@@ -2700,4 +2700,43 @@ describe("tests-changed", () => {
 			`${blob(GREET_TEST("hi!"))}\ttests/greet.test.js\tproved\tgreeting gains a bang\n`,
 		);
 	});
+	// A Codex session names itself through CODEX_THREAD_ID, and its stamp lives
+	// under the Codex state root, so the base is found there with no --base.
+	test("under codex, the base comes from the session's stamp under the codex root", () => {
+		const dir = greetRepo();
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		mkdirSync(join(home, ".codex", "sluice", "stamps"), { recursive: true });
+		writeFileSync(join(home, ".codex", "sluice", "stamps", "codex-sess-1"), `${dir}\nsomedigest\n${git(dir, "rev-parse", "HEAD")}\n`);
+		pinned(dir);
+		const r = tc(dir, { HOME: home, CODEX_THREAD_ID: "codex-sess-1" }, "--because", "greeting is now hello", "--", "node", "--test");
+		expect(r.err).toBe("");
+		expect(r.code).toBe(0);
+		expect(recorded(dir)).toBe(
+			`${blob(GREET_TEST("hello"))}\ttests/greet.test.js\tproved\tgreeting is now hello\n`,
+		);
+	});
+});
+
+// Every host variable is cleared first, so the one a test sets is the only one
+// the script sees, whatever session the suite itself runs in.
+function hostEnv(vars: Record<string, string>): Record<string, string> {
+	const env: Record<string, string> = {};
+	for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
+	for (const k of ["CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CODEX_THREAD_ID", "CODEX_HOME", "ANTIGRAVITY_CONVERSATION_ID", "SLUICE_HOST", "SLUICE_BOARD_DIR"]) delete env[k];
+	return { ...env, ...vars };
+}
+
+describe("route on another host", () => {
+	test("with only CODEX_THREAD_ID set, route records that session on the codex board", () => {
+		const home = mkdtempSync(join(tmpdir(), "sluice-home-"));
+		const proc = Bun.spawnSync({
+			cmd: ["bash", SCRIPT, "route", "fast", "--dir", repo()],
+			env: hostEnv({ HOME: home, CODEX_THREAD_ID: "codex-sess-1" }),
+			timeout: 5000,
+		});
+		expect(proc.stderr.toString()).toBe("");
+		expect(proc.exitCode).toBe(0);
+		const entry = JSON.parse(readFileSync(join(home, ".codex", "sluice", "board", "sessions", "codex-sess-1.json"), "utf8"));
+		expect([entry.session, entry.channel, entry.state]).toEqual(["codex-sess-1", "fast", "working"]);
+	});
 });

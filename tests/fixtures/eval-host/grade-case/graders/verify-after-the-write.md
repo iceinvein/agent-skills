@@ -1,0 +1,5 @@
+---
+type: tool_order
+before: { tool: Write }
+after: { tool: Bash, input_match: 'status\.sh verify' }
+---

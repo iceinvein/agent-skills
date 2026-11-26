@@ -21,7 +21,12 @@ export type ActivationConfig = {
   // keys, statusLine is a single slot, so it is claimed only when empty and
   // given back on removal; one already configured is never touched.
   claudeStatuslineScript?: string;
+  // Bundle-relative scripts for hosts other than Claude, each resolved against
+  // that host's own bundleRoot.
+  hooks?: { sessionStart?: string; stop?: string; statusline?: string };
 };
+
+const HOST_HOOK_KEYS = ["sessionStart", "stop", "statusline"] as const;
 
 export type McpServerConfig = {
   command: string;
@@ -75,12 +80,17 @@ export type SkillManifest = {
   activation?: ActivationConfig;
 };
 
-export type LockfileEntry = {
-  version: string;
-  tools: ToolName[];
-  installedAt: string;
+export type ToolInstallRecord = {
   files: string[];
+  version: string;
   activation?: ActivationMode;
+};
+
+// One record per tool, since each tool is installed by its own command and can
+// sit at its own version and activation.
+export type LockfileEntry = {
+  installedAt: string;
+  tools: Partial<Record<ToolName, ToolInstallRecord>>;
 };
 
 export type Lockfile = {
@@ -173,6 +183,7 @@ export function validateManifest(data: unknown): ValidationResult {
     }
   }
 
+  let hostHooks: Record<string, string> | undefined;
   if (d.activation !== undefined) {
     if (typeof d.activation !== "object" || d.activation === null) {
       return { ok: false, error: "'activation' must be an object" };
@@ -222,7 +233,36 @@ export function validateManifest(data: unknown): ValidationResult {
         }
       }
     }
+
+    if (a.hooks !== undefined) {
+      if (typeof a.hooks !== "object" || a.hooks === null || Array.isArray(a.hooks)) {
+        return { ok: false, error: "'activation.hooks' must be an object" };
+      }
+      hostHooks = {};
+      for (const [key, value] of Object.entries(a.hooks as Record<string, unknown>)) {
+        // A key a later CLI added is dropped rather than rejected, so an older
+        // CLI still installs the skill, as it does for an unknown tool name.
+        if (!HOST_HOOK_KEYS.includes(key as (typeof HOST_HOOK_KEYS)[number])) {
+          console.warn(`Ignoring unknown key 'activation.hooks.${key}'`);
+          continue;
+        }
+        if (typeof value !== "string") {
+          return { ok: false, error: `'activation.hooks.${key}' must be a string` };
+        }
+        hostHooks[key] = value;
+      }
+      // Same silent no-op as the claude scripts above: with no host bundle to
+      // resolve against, the install would wire none of these hooks.
+      const hostHasBundleRoot = Object.entries(d.install as Record<string, any>).some(
+        ([tool, config]) => tool !== "claude" && config?.bundleRoot !== undefined,
+      );
+      if (!hostHasBundleRoot) {
+        return { ok: false, error: "'activation.hooks' is resolved against a tool's 'bundleRoot', and none is set" };
+      }
+    }
   }
 
-  return { ok: true, manifest: { ...d, tools } as unknown as SkillManifest };
+  const manifest = { ...d, tools } as unknown as SkillManifest;
+  if (hostHooks !== undefined) manifest.activation = { ...manifest.activation!, hooks: hostHooks };
+  return { ok: true, manifest };
 }

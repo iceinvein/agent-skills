@@ -412,9 +412,13 @@ if [ -n "$sluice_line" ]; then printf '%s\n' "$sluice_line"; fi
 `$cwd` is `workspace.current_dir` and `$session_id` is `session_id`, both from
 the JSON the harness sends on stdin. The id is what finds a run this session
 opened in a worktree it never entered, which is every run in a repo that cuts
-its worktrees by hand. Substitute the install path:
-`${CLAUDE_CONFIG_DIR:-$HOME/.claude}` where a session may set one, or
-`$cwd/.claude/skills/sluice/scripts/statusline.sh` for a project-local install.
+its worktrees by hand. Substitute the install path for the host: on Claude
+Code `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` where a session may set one, or
+`$cwd/.claude/skills/sluice/scripts/statusline.sh` for a project-local
+install; on Antigravity `$HOME/.gemini/config/skills/sluice/scripts/statusline.sh`,
+or `$cwd/.agents/skills/sluice/scripts/statusline.sh` for a project install,
+wired through `statusLine.command` in `~/.gemini/antigravity-cli/settings.json`.
+Codex draws no command status line, so there is nothing to wire there.
 
 Those two lines are the whole contract, and they are deliberately empty of
 judgement. Whether a run is visible from a given directory is a question about
@@ -503,7 +507,9 @@ combine with `--watch`.
 
 It reads an index of pointers, never copies, at `$SLUICE_BOARD_DIR`, else
 `$CLAUDE_CONFIG_DIR/sluice/board`, else `$HOME/.claude/sluice/board`; with none
-of the three set nothing is written and the board is empty. `runs/` holds one
+of the three set nothing is written and the board is empty. The root is the
+same on every host: Codex and Antigravity sessions set no `CLAUDE_CONFIG_DIR`,
+so theirs is `$HOME/.claude/sluice/board`, one board for the machine. `runs/` holds one
 file per tree with a live run, naming the tree, and `sessions/<id>.json` one
 per routed session. `run.json` stays the single authority on a run, so the
 board can never show a stale copy of one. `SLUICE_BOARD_DIR` exists so the

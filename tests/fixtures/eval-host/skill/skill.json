@@ -1,0 +1,41 @@
+{
+  "name": "fixture-router",
+  "version": "1.0.0",
+  "description": "A router skill used only by the eval-host tests.",
+  "author": "iceinvein",
+  "type": "prompt",
+  "tools": [
+    "codex",
+    "antigravity"
+  ],
+  "files": {
+    "prompt": "SKILL.md"
+  },
+  "bundle": {
+    "include": [
+      "scripts"
+    ]
+  },
+  "install": {
+    "codex": {
+      "prompt": ".agents/skills/fixture-router/SKILL.md",
+      "bundleRoot": ".agents/skills/fixture-router"
+    },
+    "antigravity": {
+      "prompt": ".agents/skills/fixture-router/SKILL.md",
+      "bundleRoot": ".agents/skills/fixture-router"
+    }
+  },
+  "activation": {
+    "modes": [
+      "session",
+      "global"
+    ],
+    "default": "global",
+    "claudeHookDirective": "Say \"routed\" before a C:\\work change, it's the rule.",
+    "hooks": {
+      "sessionStart": "scripts/session-start.sh",
+      "stop": "scripts/stop-guard.sh"
+    }
+  }
+}

@@ -1,0 +1,3 @@
+schema_version: "1.1"
+name: needs-a-claude-plugin
+plugins: ["plugins/claude-only"]

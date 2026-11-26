@@ -239,3 +239,157 @@ test("removeSkill of a global install deletes the global bundle and runs its pos
     restoreFetch();
   }
 });
+
+const multiHostManifest: SkillManifest = {
+  name: "sluice",
+  version: "1.0.0",
+  description: "Routes work by change shape",
+  author: "iceinvein",
+  type: "prompt",
+  tools: ["claude", "codex", "antigravity"],
+  files: { prompt: "SKILL.md" },
+  bundle: { include: ["scripts"] },
+  install: {
+    claude: { prompt: ".claude/skills/sluice/SKILL.md", bundleRoot: ".claude/skills/sluice" },
+    codex: { prompt: ".agents/skills/sluice/SKILL.md", bundleRoot: ".agents/skills/sluice" },
+    antigravity: {
+      prompt: ".agents/skills/sluice/SKILL.md",
+      bundleRoot: ".agents/skills/sluice",
+      global: {
+        prompt: ".gemini/antigravity-cli/skills/sluice/SKILL.md",
+        bundleRoot: ".gemini/antigravity-cli/skills/sluice",
+      },
+    },
+  },
+  activation: {
+    modes: ["session", "global"],
+    default: "global",
+    claudeHookDirective: "Pick a channel.",
+    claudeHookScript: "scripts/session-start.sh",
+    claudeStopScript: "scripts/stop-guard.sh",
+    hooks: { sessionStart: "scripts/session-start.sh", stop: "scripts/stop-guard.sh", statusline: "scripts/statusline.sh" },
+  },
+};
+
+const multiHostFiles = new Map([
+  ["SKILL.md", "# Sluice"],
+  ["scripts/session-start.sh", "#!/usr/bin/env bash\necho start\n"],
+  ["scripts/stop-guard.sh", "#!/usr/bin/env bash\necho stop\n"],
+  ["scripts/statusline.sh", "#!/usr/bin/env bash\necho line\n"],
+]);
+
+async function installOnEachHost(): Promise<void> {
+  for (const tool of ["claude", "codex", "antigravity"] as const) {
+    await installSkill(TMP, multiHostManifest, multiHostFiles, [tool], "global", false);
+  }
+}
+
+test("removeSkill of a skill installed on claude, codex and antigravity leaves no skill file and no hook entry", async () => {
+  await installOnEachHost();
+
+  const result = await removeSkill(TMP, "sluice", false, multiHostManifest);
+  expect(result.ok).toBe(true);
+
+  expect(existsSync(join(TMP, ".claude/skills/sluice"))).toBe(false);
+  expect(existsSync(join(TMP, ".agents/skills/sluice"))).toBe(false);
+  expect(await Bun.file(join(TMP, ".claude/settings.json")).text()).not.toContain("skills/sluice/");
+  expect(await Bun.file(join(TMP, ".codex/hooks.json")).text()).not.toContain("skills/sluice/");
+  expect(await Bun.file(join(TMP, ".agents/hooks.json")).json()).toEqual({});
+});
+
+test("fallback remove path drops the codex hook entries and the antigravity group", async () => {
+  await installOnEachHost();
+  const restoreFetch = mockManifestFetchFailure();
+
+  try {
+    const result = await removeSkill(TMP, "sluice", false);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+  }
+
+  expect(await Bun.file(join(TMP, ".codex/hooks.json")).text()).not.toContain("skills/sluice/");
+  expect(await Bun.file(join(TMP, ".agents/hooks.json")).json()).toEqual({});
+});
+
+test("fallback remove path of a global codex install with CODEX_HOME set unwires CODEX_HOME/hooks.json", async () => {
+  const codexHome = join(TMP, "codex-home");
+  const saved = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = codexHome;
+  const restoreFetch = mockManifestFetchFailure();
+  try {
+    await installSkill(TMP, multiHostManifest, multiHostFiles, ["codex"], "global", true);
+    expect(await Bun.file(join(codexHome, "hooks.json")).text()).toContain("skills/sluice/");
+    const result = await removeSkill(TMP, "sluice", true);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+    if (saved === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = saved;
+  }
+
+  expect(await Bun.file(join(codexHome, "hooks.json")).json()).toEqual({});
+});
+
+test("fallback remove path of a global codex install after CODEX_HOME was set unwires cwd/.codex/hooks.json", async () => {
+  const saved = process.env.CODEX_HOME;
+  delete process.env.CODEX_HOME;
+  const restoreFetch = mockManifestFetchFailure();
+  try {
+    await installSkill(TMP, multiHostManifest, multiHostFiles, ["codex"], "global", true);
+    process.env.CODEX_HOME = join(TMP, "codex-home");
+    const result = await removeSkill(TMP, "sluice", true);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+    if (saved === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = saved;
+  }
+
+  expect(await Bun.file(join(TMP, ".codex/hooks.json")).json()).toEqual({});
+});
+
+test("fallback remove path of a global antigravity install drops its hooks group and status line", async () => {
+  await installSkill(TMP, multiHostManifest, multiHostFiles, ["antigravity"], "global", true);
+  const settingsPath = join(TMP, ".gemini/antigravity-cli/settings.json");
+  expect((await Bun.file(settingsPath).json()).statusLine).toBeDefined();
+  const restoreFetch = mockManifestFetchFailure();
+
+  try {
+    const result = await removeSkill(TMP, "sluice", true);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+  }
+
+  expect(await Bun.file(join(TMP, ".gemini/config/hooks.json")).json()).toEqual({});
+  expect((await Bun.file(settingsPath).json()).statusLine).toBeUndefined();
+});
+
+test("fallback remove path of an appended codex install cuts only the skill's section from AGENTS.md", async () => {
+  const appendManifest: SkillManifest = {
+    name: "terse",
+    version: "1.0.0",
+    description: "Terse",
+    author: "iceinvein",
+    type: "prompt",
+    tools: ["codex"],
+    files: { prompt: "SKILL.md" },
+    install: { codex: { prompt: "AGENTS.md", append: true } },
+  };
+  await Bun.write(join(TMP, "AGENTS.md"), "# House rules\nRun the linter.\n");
+  await installSkill(TMP, appendManifest, new Map([["SKILL.md", "# Terse section"]]), ["codex"], undefined, false);
+  const restoreFetch = mockManifestFetchFailure();
+
+  try {
+    const result = await removeSkill(TMP, "terse", false);
+    expect(result.ok).toBe(true);
+  } finally {
+    restoreFetch();
+  }
+
+  const agents = await Bun.file(join(TMP, "AGENTS.md")).text();
+  expect(agents).toContain("# House rules\nRun the linter.");
+  expect(agents).not.toContain("agent-skills:start:terse");
+  expect(agents).not.toContain("# Terse section");
+});

@@ -3,7 +3,7 @@ import { resolveInstallConfig, type SkillManifest, type ToolName, type Activatio
 import { getAdapter } from "../adapters";
 import { addSkillToLockfile } from "../lockfile";
 
-type InstallResult =
+export type InstallResult =
   | { ok: true; installed: Record<string, string[]>; skipped: string[] }
   | { ok: false; error: string };
 
@@ -26,7 +26,6 @@ export async function installSkill(
   }
 
   const installed: Record<string, string[]> = {};
-  const allFiles: string[] = [];
 
   for (const tool of compatibleTools) {
     const adapter = getAdapter(tool);
@@ -34,18 +33,14 @@ export async function installSkill(
     const resolved = config
       ? { ...manifest, install: { ...manifest.install, [tool]: resolveInstallConfig(config, isGlobal) } }
       : manifest;
-    const toolFiles = await adapter.install(cwd, resolved, files, activation);
+    const toolFiles = await adapter.install(cwd, resolved, files, activation, isGlobal);
     installed[tool] = toolFiles;
-    allFiles.push(...toolFiles);
+    await addSkillToLockfile(cwd, manifest.name, tool, {
+      version: manifest.version,
+      files: toolFiles,
+      ...(activation !== undefined ? { activation } : {}),
+    });
   }
-
-  await addSkillToLockfile(cwd, manifest.name, {
-    version: manifest.version,
-    tools: compatibleTools,
-    installedAt: new Date().toISOString(),
-    files: allFiles,
-    ...(activation !== undefined ? { activation } : {}),
-  });
 
   return { ok: true, installed, skipped };
 }
