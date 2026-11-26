@@ -53,8 +53,10 @@ test('the configured peer provider is the optional dependency', async () => {
   expect(result.missingOptional).toEqual(['claude'])
 })
 
-test('renderInstallHint has an install line for agy', () => {
-  expect(renderInstallHint(['agy'])).toContain('agy:')
+test('renderInstallHint gives agy an install line rather than the not-on-PATH fallback', () => {
+  const hint = renderInstallHint(['agy'])
+  expect(hint).toStartWith('agy: install')
+  expect(hint).not.toContain('not found on PATH')
 })
 
 test('with no MAGPIE_PEER the codex binary is the optional dependency', async () => {
