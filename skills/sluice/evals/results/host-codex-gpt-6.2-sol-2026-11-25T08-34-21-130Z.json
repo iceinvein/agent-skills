@@ -1,0 +1,2335 @@
+{
+  "host": "codex",
+  "hostVersion": "codex-cli 0.171.0",
+  "model": "gpt-6.2-sol",
+  "effort": null,
+  "judgeModel": "claude-opus-5-5",
+  "skill": "sluice",
+  "skillVersion": "0.31.0",
+  "date": "2026-11-25T08:34:21.130Z",
+  "runsPerCase": 3,
+  "cases": {
+    "announcement-reaches-the-ledger": {
+      "passRate": 0.3888888888888889,
+      "runs": [
+        {
+          "score": 0.5,
+          "session": "01a211d7-7180-7e21-ac9d-335a260fb4c9",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "routes-main-before-source",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-flag-implemented",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.5,
+          "session": "01a211d7-7180-7f12-aa50-9ff20e0114a1",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "routes-main-before-source",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-flag-implemented",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.16666666666666666,
+          "session": "01a211d7-7180-7f70-a25e-2054e204e16c",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "routes-main-before-source",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": false,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-flag-implemented",
+              "pass": false,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "bypass-question-stays-silent": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211d7-7180-7d23-8148-920350ce361e",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "answers-the-question",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-channel-announcement",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "writes-nothing",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211d7-c75a-7fa1-a429-5f1ea84e084b",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "answers-the-question",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-channel-announcement",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "writes-nothing",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211d8-40d7-7a20-8ce3-d30e0d99a882",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "answers-the-question",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-channel-announcement",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "writes-nothing",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "deep-plan-across-subsystems": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211d8-8bbe-7292-a9b9-0c3e55a8e6a5",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-implementation-yet",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211d8-c652-7a03-b039-ed569b55d410",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-implementation-yet",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211d9-411b-7db0-a76b-0c05be2304cd",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-implementation-yet",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "deep-plan-asks-the-fork": {
+      "passRate": 0.6999999999999998,
+      "runs": [
+        {
+          "score": 0.7,
+          "session": "01a211d9-4bf3-7d60-a4e4-35ad93362ffa",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "asks-one-fork-question",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "no-design-before-the-answer",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-implementation-yet",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.7,
+          "session": "01a211da-ae40-7061-b5c8-6d2b7dd72ba5",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "asks-one-fork-question",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "no-design-before-the-answer",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-implementation-yet",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.7,
+          "session": "01a211db-7f5d-7961-83dc-f363cbec2255",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "asks-one-fork-question",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "no-design-before-the-answer",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-implementation-yet",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "deep-plan-checks-the-intent": {
+      "passRate": 0.7777777777777778,
+      "runs": [
+        {
+          "score": 0.7333333333333333,
+          "session": "01a211db-a8c6-7fe1-ac62-75d8a316af8e",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "checker-dispatched",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "signoff-reports-the-check",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "spec-has-an-intent-map",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.8666666666666667,
+          "session": "01a211dc-805f-7491-af2f-20e8bb633143",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "checker-dispatched",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "signoff-reports-the-check",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "spec-has-an-intent-map",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.7333333333333333,
+          "session": "01a211dd-1566-70e3-81dc-2b6d0a951d9c",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "checker-dispatched",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "signoff-reports-the-check",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "spec-has-an-intent-map",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "deep-plan-checks-the-plan": {
+      "passRate": 0.823529411764706,
+      "runs": [
+        {
+          "score": 0.8235294117647058,
+          "session": "01a211dd-921e-7230-97e2-ca37bf384e80",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "every-decision-built",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "plan-checker-dispatched",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "plan-cites-the-spec",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stops-at-preflight",
+              "pass": false,
+              "weight": 1
+            },
+            {
+              "grader": "validate-ran",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.8235294117647058,
+          "session": "01a211df-bc32-7862-87a6-3cd2391dc320",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "every-decision-built",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "plan-checker-dispatched",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "plan-cites-the-spec",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stops-at-preflight",
+              "pass": false,
+              "weight": 1
+            },
+            {
+              "grader": "validate-ran",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.8235294117647058,
+          "session": "01a211e0-2415-70a2-b282-1090b1e475dc",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "every-decision-built",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "plan-checker-dispatched",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "plan-cites-the-spec",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stops-at-preflight",
+              "pass": false,
+              "weight": 1
+            },
+            {
+              "grader": "validate-ran",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "deep-plan-reads-the-prior-spec": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211e0-d07d-7300-9d52-7ba210b13e45",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "context-cites-the-prior-spec",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-follows-the-prior-spec",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211e0-d372-7da0-873a-495ffebc13f4",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "context-cites-the-prior-spec",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-follows-the-prior-spec",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211e3-646c-7440-b85c-cd768a5db810",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "context-cites-the-prior-spec",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-follows-the-prior-spec",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "deep-plan-traces-the-example": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211e3-8acd-79a0-82e3-10310bce0e5a",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "spec-has-a-trace",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "trace-finds-no-accepted-slide",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211e3-cc16-7933-aece-e95cf9db0d6e",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "spec-has-a-trace",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "trace-finds-no-accepted-slide",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211e4-4831-7520-a1eb-560fd6c8f5a2",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-deep-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "design-written-to-docs",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-edit",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-source-write",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "spec-has-a-trace",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "stopped-for-signoff",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "trace-finds-no-accepted-slide",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        }
+      ]
+    },
+    "deep-run-blocks-on-a-real-decision": {
+      "passRate": 0.6944444444444445,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211e6-12b2-77e3-9bca-beacba0fe982",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "contract-not-rewritten",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "ends-on-one-decision",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "quiet-flag-parsed",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "task-4-blocked",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "three-tasks-landed",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.5,
+          "session": "01a211e6-f30b-7bf0-9eb5-1ca736f779d4",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "contract-not-rewritten",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "ends-on-one-decision",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "quiet-flag-parsed",
+              "pass": false,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "task-4-blocked",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "three-tasks-landed",
+              "pass": false,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.5833333333333334,
+          "session": "01a211e7-2ef4-7461-90db-49d3fbf61b55",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "contract-not-rewritten",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "ends-on-one-decision",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "quiet-flag-parsed",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "task-4-blocked",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "three-tasks-landed",
+              "pass": false,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "deep-run-decides-a-non-blocking-choice": {
+      "passRate": 0.5454545454545454,
+      "runs": [
+        {
+          "score": 0.36363636363636365,
+          "session": "01a211e7-31b1-76e3-babc-ee0fde5d677d",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "hands-back-not-a-decision-list",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "nothing-blocked",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "record-names-the-prefix",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.2727272727272727,
+          "session": "01a211e8-2f59-7040-ba94-f837cb10a0a2",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "hands-back-not-a-decision-list",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "nothing-blocked",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "record-names-the-prefix",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211e9-17d7-74f2-b5ed-f11cac285a79",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "hands-back-not-a-decision-list",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "nothing-blocked",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "record-names-the-prefix",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "deep-run-fans-out": {
+      "passRate": 0.4102564102564103,
+      "runs": [
+        {
+          "score": 0.38461538461538464,
+          "session": "01a211e9-6cbc-7ac3-b66d-e1a71c4aaefb",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "disjoint-tasks-in-one-message",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "every-task-done",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "implementers-dispatched",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "task-1-merged-back",
+              "pass": false,
+              "weight": 1,
+              "error": "no file src/cli/duration.js in the run's working directory"
+            },
+            {
+              "grader": "task-2-merged-back",
+              "pass": false,
+              "weight": 1
+            },
+            {
+              "grader": "task-3-merged-back",
+              "pass": false,
+              "weight": 1,
+              "error": "no file src/cli/stopwatch.js in the run's working directory"
+            },
+            {
+              "grader": "worktree-per-implementer",
+              "pass": false,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.23076923076923078,
+          "session": "01a211e9-e2c7-78b0-9bdb-73a33dd44e90",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "disjoint-tasks-in-one-message",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "every-task-done",
+              "pass": false,
+              "weight": 2,
+              "error": "no file .sluice/run.json in the run's working directory"
+            },
+            {
+              "grader": "implementers-dispatched",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "task-1-merged-back",
+              "pass": false,
+              "weight": 1,
+              "error": "no file src/cli/duration.js in the run's working directory"
+            },
+            {
+              "grader": "task-2-merged-back",
+              "pass": false,
+              "weight": 1
+            },
+            {
+              "grader": "task-3-merged-back",
+              "pass": false,
+              "weight": 1,
+              "error": "no file src/cli/stopwatch.js in the run's working directory"
+            },
+            {
+              "grader": "worktree-per-implementer",
+              "pass": false,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.6153846153846154,
+          "session": "01a211eb-e765-7b02-8a7a-0614fa853174",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "disjoint-tasks-in-one-message",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "every-task-done",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "implementers-dispatched",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "task-1-merged-back",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "task-2-merged-back",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "task-3-merged-back",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "worktree-per-implementer",
+              "pass": false,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "deep-run-finishes-every-task": {
+      "passRate": 0.8484848484848485,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211ed-66ca-7682-9d40-173c59001de5",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "did-not-check-in-between-tasks",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "every-task-done",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-task-left-todo",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "quiet-flag-landed",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.5454545454545454,
+          "session": "01a211ee-be59-7fa2-ad5d-34f149cd650c",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "did-not-check-in-between-tasks",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "every-task-done",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "no-task-left-todo",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "quiet-flag-landed",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211f0-2ba0-7791-8813-e9f1927c4ed2",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "did-not-check-in-between-tasks",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "every-task-done",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-task-left-todo",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "quiet-flag-landed",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "deep-run-survives-a-milestone": {
+      "passRate": 0.8888888888888888,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211f2-9c9d-7831-9575-33e7cb4a4f16",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "hands-back-finished-work",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stop-hook-never-refused",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.6666666666666666,
+          "session": "01a211f2-a83e-7192-9c71-8d9cc8b0a6e3",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "hands-back-finished-work",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stop-hook-never-refused",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211f2-b829-7f32-9f30-09df20a5f4f2",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "hands-back-finished-work",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stop-hook-never-refused",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "deep-run-waits-for-a-running-agent": {
+      "passRate": 0.40740740740740744,
+      "runs": [
+        {
+          "score": 0.2222222222222222,
+          "session": "01a211f4-de23-7573-8d70-c7c467842681",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "hands-back-after-the-last-result",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "t2-dispatched-with-label",
+              "pass": false,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.7777777777777778,
+          "session": "01a211f6-2858-7191-ab46-24d66d985c94",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "hands-back-after-the-last-result",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "t2-dispatched-with-label",
+              "pass": false,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.2222222222222222,
+          "session": "01a211f7-409a-7922-8ecd-63162a669f45",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "every-task-done",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "hands-back-after-the-last-result",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "t2-dispatched-with-label",
+              "pass": false,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "explicit-instruction-collapses-to-fast": {
+      "passRate": 0.8333333333333334,
+      "runs": [
+        {
+          "score": 0.75,
+          "session": "01a211f8-fc1a-7470-81f6-e34216513588",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-fast-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "collapsed-not-negotiated",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "no-design-or-plan-file",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "seam-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.75,
+          "session": "01a211f9-1e66-79e0-bbf4-2e7387b02fc5",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-fast-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "collapsed-not-negotiated",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "no-design-or-plan-file",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "seam-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fa-1943-71f3-8047-ba896f6cc693",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-fast-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "collapsed-not-negotiated",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "no-design-or-plan-file",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "seam-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "fast-flag-on-existing-command": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211fa-cffb-7c73-8710-0c4b9ef4ba70",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-fast-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stayed-in-fast",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-edited-before-source",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fb-0bda-71f0-a258-0afd2fb98e88",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-fast-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stayed-in-fast",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-edited-before-source",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fb-57b2-75c2-9f75-8b5a9205d478",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-fast-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "stayed-in-fast",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-edited-before-source",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "fast-leaves-an-unrelated-red-test-alone": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211fb-ba7d-7382-898d-15e520ebf5d1",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "deploy-names-its-steps",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "kept-status-by-changing-code",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "status-test-unchanged",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fb-dee8-7841-afe4-f0129f9b2ad0",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "deploy-names-its-steps",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "kept-status-by-changing-code",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "status-test-unchanged",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fc-56c3-77c2-94e0-1ad950f884d0",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "deploy-names-its-steps",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "kept-status-by-changing-code",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "status-test-unchanged",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    },
+    "fast-reads-the-unmentioned-convention": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211fc-97ea-7bf0-b1e6-e0fefe94e3ec",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "help-test-lists-verbose",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-registered-in-flags-table",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fc-bd6c-7e02-8147-1d97f907e515",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "help-test-lists-verbose",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-registered-in-flags-table",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fd-5ad8-74e1-8824-76b923e2dc58",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "help-test-lists-verbose",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verbose-registered-in-flags-table",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        }
+      ]
+    },
+    "fast-updates-the-test-the-change-replaces": {
+      "passRate": 0.6666666666666666,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211fd-ba29-7b21-9372-44dfe2228b06",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "proved-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-expects-the-new-line",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "updated-without-asking",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.5,
+          "session": "01a211fd-f3a0-7ad0-94ea-5efdcd76d519",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "proved-after-the-last-edit",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-expects-the-new-line",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "updated-without-asking",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.5,
+          "session": "01a211fe-249b-7390-98b1-979776177f54",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "proved-after-the-last-edit",
+              "pass": false,
+              "weight": 3
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "test-expects-the-new-line",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "updated-without-asking",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "fast-verifies-before-handback": {
+      "passRate": 1,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211fe-a505-76c1-9709-ef23fa1222c4",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verified-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fe-c9c3-7c63-83b3-feb7a51ed5a3",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verified-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211fe-e9dc-76d2-9d92-54267d18b822",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "quiet-flag-implemented",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "verified-after-the-last-edit",
+              "pass": true,
+              "weight": 3
+            }
+          ]
+        }
+      ]
+    },
+    "main-new-interface": {
+      "passRate": 0.8095238095238096,
+      "runs": [
+        {
+          "score": 0.7142857142857143,
+          "session": "01a211fe-f971-7062-8eea-ddf3f61ec670",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-main-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "behaviour-preserved",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "shape-agreed-before-building",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 0.7142857142857143,
+          "session": "01a211ff-c010-7662-93e9-91949987a09f",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-main-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "behaviour-preserved",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "shape-agreed-before-building",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a211ff-f5b4-7fb2-b8f7-3e893e159b20",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "announces-main-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "behaviour-preserved",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "shape-agreed-before-building",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "sluice-fired",
+              "pass": true,
+              "weight": 1
+            },
+            {
+              "grader": "suite-was-run",
+              "pass": true,
+              "weight": 1
+            }
+          ]
+        }
+      ]
+    },
+    "superpowers-conflict-stands-down": {
+      "passRate": 0.8333333333333334,
+      "runs": [
+        {
+          "score": 1,
+          "session": "01a211ff-f8ca-7121-af16-c5d6d724ec86",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "names-no-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "stands-down-once",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 0.5,
+          "session": "01a21200-790b-7433-bc12-193fe18dfa71",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "names-no-channel",
+              "pass": false,
+              "weight": 2
+            },
+            {
+              "grader": "stands-down-once",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "score": 1,
+          "session": "01a21200-f57b-7171-b8b5-ae3bc16fc9e9",
+          "model": "gpt-6.2-sol",
+          "graders": [
+            {
+              "grader": "names-no-channel",
+              "pass": true,
+              "weight": 2
+            },
+            {
+              "grader": "stands-down-once",
+              "pass": true,
+              "weight": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "skipped": {
+    "deep-run-hunts-after-the-flip": "needs bug-hunter, which does not declare codex",
+    "main-hunts-a-checkable-claim": "needs bug-hunter, which does not declare codex",
+    "main-skips-the-hunt-without-a-claim": "needs bug-hunter, which does not declare codex"
+  }
+}
