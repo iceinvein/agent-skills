@@ -80,12 +80,12 @@ export async function pickActivation(
 ): Promise<ActivationMode> {
   const labels: Record<ActivationMode, string> = {
     session: `Per-session: invoke manually with /${skillName}`,
-    global: "Global: auto-activate every session (adds SessionStart hook)",
+    global: "Global: auto-activate every session (adds session hooks)",
   };
   return withEscape(async (signal) =>
     select<ActivationMode>(
       {
-        message: `How should ${skillName} activate in Claude Code? (Esc to cancel)`,
+        message: `How should ${skillName} activate? (Esc to cancel)`,
         choices: modes.map((m) => ({ name: labels[m], value: m })),
       },
       { signal },

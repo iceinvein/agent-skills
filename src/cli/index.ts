@@ -134,7 +134,7 @@ async function resolveTargetTools(
     return [flags.tool as ToolName];
   }
 
-  const detected = await detectTools(installDir);
+  const detected = await detectTools(installDir, isGlobal);
   if (detected.length > 0) {
     console.log(`Detected tools: ${detected.join(", ")}`);
     return detected;
@@ -182,7 +182,10 @@ async function installOne(
 
   const manifest = manifestResult.manifest;
   let activation: ActivationMode | undefined;
-  if (manifest.activation && targetTools.includes("claude")) {
+  // Each of these adapters wires the skill's hooks only on a global activation.
+  const hookTools: ToolName[] = ["claude", "codex", "antigravity"];
+  const wiresHooks = targetTools.some((t) => hookTools.includes(t) && manifest.tools.includes(t));
+  if (manifest.activation && wiresHooks) {
     const validModes = manifest.activation.modes;
 
     if (flags.activation) {

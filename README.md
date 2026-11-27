@@ -20,7 +20,7 @@ bunx @iceinvein/agent-skills install <skill> [<skill> ...]   # one or more
 bunx @iceinvein/agent-skills install                         # no args: opens picker
 ```
 
-Auto-detects Claude Code, Cursor, Codex, or Gemini CLI. Antigravity is not auto-detected; install for it with `--tool antigravity`. Use `--tool claude` to target one, `-g` to install globally.
+Auto-detects Claude Code, Cursor, Codex, or Gemini CLI. With `-g` it also detects Antigravity (from `~/.gemini/antigravity-cli` or `~/.gemini/antigravity`), and reads Gemini CLI from `~/.gemini/settings.json` since Antigravity shares `~/.gemini`. In a project Antigravity is not auto-detected; install for it with `--tool antigravity`. Use `--tool claude` to target one, `-g` to install globally.
 
 sluice runs on Claude Code, Codex and Antigravity. The installer wires its hooks on each when activation is `global` (the default); a `session` install wires none. Host notes:
 
