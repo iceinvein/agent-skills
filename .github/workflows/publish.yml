@@ -37,7 +37,9 @@ jobs:
 
       - run: bun test
 
-      - run: bun build src/cli/index.ts --outdir dist/cli --target node
+      # The bin runs under Bun, which reads a "// @bun" bundle as Latin-1; only
+      # the bun target escapes non-ASCII, so inquirer's glyphs survive.
+      - run: bun run build
 
       - name: Publish with npm 11 (bypasses broken bundled npm)
         run: |

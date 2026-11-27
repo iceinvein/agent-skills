@@ -99,7 +99,7 @@ Steps:
 2. `oven-sh/setup-bun@v2`
 3. `bun install`
 4. `bun test`
-5. `bun build src/cli/index.ts --outdir dist/cli --target node` (note: `target node` in CI; local `build` script uses `target bun`. The published artifact is the node build.)
+5. `bun run build`, the same `--target bun` build as locally. The bin runs under Bun, which reads a bundle headed `// @bun` as Latin-1, and only the bun target escapes non-ASCII; a `--target node` bundle printed the picker's `❯` as `â¯` (fixed in v0.27.1).
 6. Downloads npm 11 tarball directly and runs `npm publish --provenance --access public`. This sidesteps a broken bundled npm in the setup-node image.
 
 Publish uses OIDC (`id-token: write` in workflow permissions) so no `NPM_TOKEN` secret is needed. The provenance attestation is what makes the npm page show the green "Provenance" badge.
