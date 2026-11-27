@@ -57,3 +57,59 @@ test("returns empty array when no tools detected", async () => {
   const tools = await detectTools(TMP);
   expect(tools).toEqual([]);
 });
+
+// A global install looks in the home directory, where each harness keeps its
+// own config dir and Antigravity shares ~/.gemini with Gemini CLI.
+test("global: detects Codex from a home .codex/ directory", async () => {
+  mkdirSync(join(TMP, ".codex"), { recursive: true });
+  const tools = await detectTools(TMP, true);
+  expect(tools).toEqual(["codex"]);
+});
+
+test("global: detects Codex from CODEX_HOME when no home .codex/ exists", async () => {
+  const codexHome = join(TMP, "elsewhere-codex");
+  mkdirSync(codexHome, { recursive: true });
+  const previous = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = codexHome;
+  try {
+    const tools = await detectTools(TMP, true);
+    expect(tools).toEqual(["codex"]);
+  } finally {
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previous;
+  }
+});
+
+test("global: detects Antigravity, not Gemini CLI, from ~/.gemini/antigravity-cli", async () => {
+  mkdirSync(join(TMP, ".gemini/antigravity-cli"), { recursive: true });
+  mkdirSync(join(TMP, ".gemini/config"), { recursive: true });
+  const tools = await detectTools(TMP, true);
+  expect(tools).toEqual(["antigravity"]);
+});
+
+test("global: detects Antigravity from the IDE's ~/.gemini/antigravity", async () => {
+  mkdirSync(join(TMP, ".gemini/antigravity"), { recursive: true });
+  const tools = await detectTools(TMP, true);
+  expect(tools).toEqual(["antigravity"]);
+});
+
+test("global: detects Gemini CLI from ~/.gemini/settings.json", async () => {
+  mkdirSync(join(TMP, ".gemini"), { recursive: true });
+  writeFileSync(join(TMP, ".gemini/settings.json"), "{}");
+  const tools = await detectTools(TMP, true);
+  expect(tools).toEqual(["gemini"]);
+});
+
+test("global: an AGENTS.md in the home directory does not name Codex", async () => {
+  writeFileSync(join(TMP, "AGENTS.md"), "# Agents");
+  const tools = await detectTools(TMP, true);
+  expect(tools).toEqual([]);
+});
+
+test("global: detects Claude Code, Codex and Antigravity together", async () => {
+  mkdirSync(join(TMP, ".claude"), { recursive: true });
+  mkdirSync(join(TMP, ".codex"), { recursive: true });
+  mkdirSync(join(TMP, ".gemini/antigravity-cli"), { recursive: true });
+  const tools = await detectTools(TMP, true);
+  expect(tools.sort()).toEqual(["antigravity", "claude", "codex"]);
+});
