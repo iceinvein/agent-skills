@@ -181,8 +181,10 @@ than deriving it later.
 ## The design stop
 
 The design stop is a stop because a plan written against the wrong design wastes
-a plan's worth of work. Nothing in the harness holds it, so the stop is yours to
-keep, and it holds only as well as you keep it.
+a plan's worth of work. The Stop hook holds one edge of it: a `deep` session
+with no run open and uncommitted changes to anything but a new Markdown file
+is refused, once a session. Everything else about the stop is yours to keep, and it holds
+only as well as you keep it.
 
 Write the design to `docs/specs/YYYY-MM-DD-<topic>.md` before you end the turn
 on it. A design that exists only in the message you just sent is gone at the
@@ -372,7 +374,10 @@ considerations asks them to extract the decision from it first. A lettered
 list in prose is that same paragraph with letters on it, still something to
 reply to rather than pick from.
 
-This stop is the plan's sign-off as well, so it ends your turn, and the tool
+This stop is the plan's sign-off as well, whoever executes the plan.
+Dispatched agents each see only their own task, so nobody reads it whole;
+executing it yourself is the weaker case rather than the exempt one, because
+then nobody reads it but its author. So it ends your turn, and the tool
 does not end it for you. It returns the answers without returning control:
 the options came back, the plan itself did not, and if you carry on, your
 partner reads the summary of it in the same message as Task 1's first edit,

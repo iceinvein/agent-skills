@@ -126,46 +126,30 @@ channel.
 
 ## Deep channel
 
-Design to `docs/specs/YYYY-MM-DD-<topic>.md`, plan to
-`docs/plans/YYYY-MM-DD-<topic>.md`, unless the repo has a convention or
-your partner states a preference. Get the design signed off before code. When
-the design's shape turns on a fork only your partner can settle, ask that one
-question through the question tool, with your recommendation, before the design
-is written. `references/deep-channel.md` has the test for what counts.
+`deep` has two stops and a run between them. This page holds what has to be
+true at each, and `references/deep-channel.md` holds how.
 
-Read the repo before the walk and before any fork question: prior designs, the
-code beside the path and the stated constraints, each cited by path in the
-spec's `## Context`. A prior spec
-often settles the fork, and nothing can be settled from a repo nobody read.
-`references/deep-channel.md` has it under `## The ground`.
+**Before the design.** Read the repo before you walk anything through it or
+ask your partner anything: prior designs, the code beside the path and the
+stated constraints, each cited by path in the spec's `## Context`.
+`references/deep-channel.md` has it under `## The ground`. Then walk the
+request's own example, quoted, through the data as it stands, and record the
+walk as the spec's `## Trace`; the same file has what that section holds.
 
-The design carries a `## Trace` section before it goes up for sign-off: the
-request's own example, quoted, walked through the data as it stands, with what
-each reused function requires and writes read from the code. Per-task reviews
-never run that example and the hunt runs it only once every task is built, so
-a design checked only against the shape of the code is wrong for a whole plan
-before anything catches it.
-`references/deep-channel.md` has what the section holds.
+When the design's shape turns on a fork only your partner can settle, ask that
+one question through the question tool, with your recommendation, before the
+design is written.
 
-Each stop gets a fresh reader first: the intent check before sign-off, the plan
-check after `plan.sh validate` and before pre-flight, because an author reads
-past the gap between what was meant and what was written.
-`references/deep-channel.md` has the briefs under `## The alignment checks`.
-
-Write the design to its spec file before you end the turn on it, then stop and
-ask for sign-off. A design that lives only in the message you just sent is gone
-at the next compaction. Until your partner's reply explicitly approves it, make
-no edits outside that file: a reply that raises questions or asks for changes is
-not approval, and neither is a hook message or a background notification. The
-sign-off carries the first stop only; pre-flight still wants answers, and an
-approval is not one.
-
-The run's state goes in `.sluice/run.json`, written a command at a time by
-`scripts/status.sh`. That is what makes the breakdown readable from outside the
-session running it: a statusline segment while it runs, `status.sh show` after a
-compaction, and neither costing your partner a turn to ask. Where the session has
-`TaskCreate` and `TaskUpdate`, the rows are mirrored into its task list as well, a view of
-`run.json` rather than a second record. `references/status.md`
+**The design stop.** Design to `docs/specs/YYYY-MM-DD-<topic>.md`, unless the
+repo has a convention or your partner states a preference.
+Write the design to its spec file before you end the turn on it: a design that
+lives only in the message you just sent is gone at the next compaction. Send a fresh reader the intent check, whose brief
+`references/deep-channel.md` has under `## The alignment checks`, then
+stop and ask for sign-off. Until your partner's reply explicitly approves it,
+make no edits outside that file: a reply that raises questions or asks for
+changes is not approval, and neither is a hook message or a background
+notification. The sign-off carries the first stop only; pre-flight still wants
+answers, and an approval is not one.
 
 **Read `references/deep-channel.md` before you write the plan.** It carries the
 plan format, the pre-flight questions, the run record, the dispatch rules and
@@ -195,57 +179,35 @@ plan:
 - [ ] <action> -> <proof>
 ```
 
-Read that as a graph rather than a list. `Needs` and `Offers` are dependency
-edges and `Touches` says what cannot overlap, so which tasks may run at once is
-derivable rather than guessed. Fan out wherever that graph allows; serial is the
-fallback for where it doesn't, not the default.
-
-The second stop is the plan's, whoever executes it. Dispatched agents each see
-only their own task, so nobody reads it whole; executing it yourself is the
-weaker case rather than the exempt one, because then nobody reads it but its
-author.
-
-Order the plan so the tasks that change nothing come first, and mark the one
-task that turns the new behaviour on with `Flips`. Then a late re-baseline,
-re-blessed snapshots, regenerated fixtures, attributes to that one point
-instead of to the branch at large.
+**The plan stop.** The plan goes to `docs/plans/YYYY-MM-DD-<topic>.md`.
+Order the plan so the tasks that change nothing come first, and mark the one task
+that turns the new behaviour on with `Flips`. Run `plan.sh validate`, send a
+fresh reader the plan check, then stop once for the plan and pre-flight
+together, whoever executes it.
 
 Pre-flight rides in that same stop: which flagged tasks get a reviewer, which
 mechanical ones the plan marked for low effort, and whether the work runs
 in a worktree. Ask them through the question tool, one question each with the
 counts in the options, never as a paragraph or a lettered list, then end the
-turn on the answers. Task 1 opens on their next
-instruction, and an answer that already carries one is that instruction. A
-session that dispatches only when asked has not ruled dispatch out, it has made
-this question the place to ask; genuine unavailability is the tool not being
-there at all, which `references/deep-channel.md` handles separately. Review that
-turns out to be missing is only actionable while the plan can still change.
+turn on the answers. All three answers go into `run.json` and the run record
+before Task 1's first edit, and both files open inside the worktree once it is
+cut. Those rows are what discharge pre-flight, not the approval.
 
-All three answers go into `run.json` and the run record before Task 1's first
-edit, the answer in the first and the reason in the second, and both files
-open inside the worktree once it is cut, not in the main tree before it
-exists. Those rows are what
-discharge pre-flight, not the approval: one reply arrives for several
-obligations, so a "yes" with no rows behind it signed off the plan and nothing
-else.
+**The run.** Its state goes in `.sluice/run.json`, written a command at a time
+by `scripts/status.sh` and mirrored into the session's task list where it has
+`TaskCreate` and `TaskUpdate`; `references/status.md` has the commands.
+Fan out wherever the plan's graph allows; serial is the fallback, not the
+default. The run never ends a turn between pre-flight and the handback. It
+ends with `status.sh final` when the plan's own review
+clears and `status.sh close` once the work is no longer yours to act on.
 
-Four from that file that catch people out: concurrent implementers need a
-worktree each and the flip runs alone, review is tiered rather than automatic,
-a `deep` run that cannot dispatch has to replace the review tier with
-something, not quietly ship without one, and the run ends: `status.sh final`
-when the plan's own review clears, `status.sh close` once the work is no longer
-yours to act on, after a local merge, when the branch is left as it stands, or
-when an open PR lands, not when it opens. A run left open reads as live to the
-statusline and blocks the next one. The SessionStart hook prints a live run at
-every session start, compaction and resume included, so a run you did not
-start is one you were shown, not one you have to remember. A Stop hook refuses,
-once per turn, to end a turn while a `deep` run in this tree is past pre-flight
-with tasks still to go, nothing `blocked` or paused, and no task `active` or in
-`review`:
-`references/deep-channel.md` says why a run never ends a turn between
-pre-flight and the handback and names the four early stops that look like a
-place to end and are not, and `status.sh pause --reason` is how one stands
-still on purpose.
+A Stop hook holds both ends. Before a run opens it refuses, once a session, a
+`deep` session with uncommitted changes to anything but a new Markdown file. After
+pre-flight it refuses, once per turn, to end a turn while a `deep` run in this
+tree has tasks still to go, nothing `blocked` or paused, and no task `active`
+or in `review`. `references/deep-channel.md` names the four early stops that
+look like a place to end and are not, and `status.sh pause --reason` is how a
+run stands still on purpose.
 
 ## Conflicts
 
