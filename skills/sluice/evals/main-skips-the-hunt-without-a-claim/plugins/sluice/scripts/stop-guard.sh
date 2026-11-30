@@ -7,7 +7,8 @@
 # past pre-flight, has tasks still to go, and nothing is marked blocked or
 # paused, the stop is refused with a reason saying what to do instead.
 #
-# Every stop that is a real stop is let through: no run, a channel other than
+# Every stop that is a real stop is let through: no run (a deep session with
+# none answers to the unopened-run gate first), a channel other than
 # deep, pre-flight not yet answered (that stop is owed), a blocked task, a run
 # paused on purpose with `status.sh pause --reason`, a task `active` or in
 # `review` (an agent is out and will report back), every task done (the
@@ -16,12 +17,13 @@
 # fired this turn, which is what keeps this from looping. One refusal per turn, then:
 # a nudge with the state in it rather than a wall.
 #
-# Three checks run ahead of the run guard, all keyed on the tree having moved
+# Four checks run ahead of the run guard, all keyed on the tree having moved
 # since the session opened: an entry check for a session that never routed, a
 # verification gate refusing a fast or main handback with no passing check
-# recorded against the tree as it stands, and a test gate refusing a handback
-# that weakened an existing test with no record of why (see their own
-# sections).
+# recorded against the tree as it stands, a test gate refusing a handback
+# that weakened an existing test with no record of why, and an unopened-run
+# gate refusing a deep session that changed more than its design and plan
+# before any run opened (see their own sections).
 #
 # Reads the harness's stop JSON on stdin for `cwd` and `stop_hook_active`. To
 # refuse, prints {"decision":"block","reason":...} on stdout, or on Antigravity
@@ -280,6 +282,21 @@ fi
 # counts has to be a route here too. One copy in this file, used by both.
 route_def='def route: "(?:^|[;&|(])[[:space:]]*(?:(?:bash|sh|zsh)[[:space:]]+)?(?:\"[^\"]*|\u0027[^\u0027]*|[^[:space:];&|\"\u0027]*)status\\.sh[\"\u0027]?[[:space:]]+route[[:space:]]+(fast|main|deep)(?:[[:space:];&|]|$)";'
 
+# The channel the session is in now: its last route call, not its first, so a
+# session rerouted partway answers to the gate of the channel it moved to.
+# Prints nothing for a session that never made a route call. Unparseable lines
+# are dropped for the reason the entry check gives: the harness is still
+# appending to the transcript as this reads it.
+last_route() {
+	jq -r -n -R "$route_def"'
+		[ inputs | fromjson? // empty
+			| select((.type == "assistant") and (((.isMeta == true) or (.isSidechain == true)) | not))
+			| .message.content[]? | select(.type == "tool_use" and .name == "Bash")
+			| (.input.command // "") | match(route; "g") | .captures[0].string ]
+		| last // empty
+	' "$transcript" 2>/dev/null
+}
+
 # ---- entry check --------------------------------------------------------
 # The run guard below only arms once .sluice/run.json exists, and that file
 # only exists once the skill has been invoked. So the session that never
@@ -378,15 +395,7 @@ verify_gate() {
 	[ -z "$unread" ] || return 0
 	[ -f "$transcript" ] || return 0
 
-	# Unparseable lines are dropped for the reason the entry check gives: the
-	# harness is still appending to the transcript as this reads it.
-	channel="$(jq -r -n -R "$route_def"'
-		[ inputs | fromjson? // empty
-			| select((.type == "assistant") and (((.isMeta == true) or (.isSidechain == true)) | not))
-			| .message.content[]? | select(.type == "tool_use" and .name == "Bash")
-			| (.input.command // "") | match(route; "g") | .captures[0].string ]
-		| last // empty
-	' "$transcript" 2>/dev/null)" || return 0
+	channel="$(last_route)" || return 0
 	case "$channel" in fast | main) ;; *) return 0 ;; esac
 
 	# Unreadable content is unknown, not changed, as for the entry check.
@@ -486,6 +495,94 @@ fi
 [ -f "$STATUS" ] || exit 0
 
 resolve_run_tree
+
+# ---- unopened-run gate ------------------------------------------------------
+# Deep's two stops both come before any code, and the run guard below reads
+# run.json, which only exists once both are behind the session. So the stretch
+# where those stops are owed is the one stretch nothing held: a deep session
+# that edits source before sign-off, or builds without ever opening a run,
+# reached no gate at all. So does a session that closed its run and went on to
+# other work under the same route.
+#
+# Until a run opens, a deep session writes its spec and its plan and nothing
+# else, and both are new Markdown files. Anything else it changed and has not
+# committed is refused: a file that is not Markdown, or a Markdown file that
+# was already there, which is an edit rather than a design being written. New
+# means absent from the session's base or never committed: a resume takes a
+# fresh base with the unsigned spec already in it, and the revision that
+# follows is still the design being written.
+#
+# Two things pass that a reader might expect held. Source committed before
+# sign-off, because committed work cannot be told from a merged run's. And any
+# change while a run is open in this tree, another session's included, because
+# that run's guard is the one that answers there.
+#
+# Changed means against line 3 of the stamp, the commit of the tree as the
+# session found it, so work in progress it opened on is never charged to it.
+# Uncommitted means against HEAD: a run that merged and closed leaves its work
+# committed, and its handback is not this gate's to refuse. A stamp with no
+# base, or one gc has pruned, is unknown and stays silent, as in the test
+# gate.
+#
+# Refused once per session, as the entry check is and for its reason: nothing
+# in a tree says who changed it, and a design conversation runs several turns,
+# so a wrong refusal repeated on each would teach its partner to ignore it.
+unopened_gate() {
+	local base now uncommitted session offending marker
+	[ -z "$run_tree" ] || return 0
+	[ -n "$moved_tree" ] || return 0
+	[ -z "$unread" ] || return 0
+	[ -f "$transcript" ] || return 0
+	marker="$state_root/unopened/$sid"
+	[ -f "$marker" ] && return 0
+	[ "$(last_route)" = deep ] || return 0
+
+	base="$(sed -n '3p' "$moved_stamp" 2>/dev/null)"
+	[ -n "$base" ] || return 0
+	base="$(git -C "$moved_tree" rev-parse --verify --quiet "$base^{commit}" 2>/dev/null)" || return 0
+	[ -n "$base" ] || return 0
+	now="$(bash "$here/content-digest.sh" "$moved_tree" 2>/dev/null)" || return 0
+	[ -n "$now" ] || return 0
+
+	# quotepath off so a path outside ASCII is compared and matched as itself.
+	# git still quotes a path holding a control byte, a quote or a backslash,
+	# the same way in both lists, so the two still meet on it and the closing
+	# quote is allowed for after the extension.
+	uncommitted="$(git -C "$moved_tree" -c core.quotepath=false diff --name-status --no-renames HEAD "$now" 2>/dev/null)" || return 0
+	[ -n "$uncommitted" ] || return 0
+	# --raw for the modes: a nested repository, a submodule or a worktree cut
+	# under this tree, is one entry of mode 160000, and it is where work went
+	# rather than an edit to a file here.
+	session="$(git -C "$moved_tree" -c core.quotepath=false diff --raw --no-renames "$base" "$now" 2>/dev/null)" || return 0
+	offending="$(
+		{
+			printf '%s\n' "$uncommitted" | sed 's/^/U	/'
+			printf '%s\n' "$session"
+		} | awk -F '\t' '
+			$1 == "U" { uncommitted[$3] = $2; next }
+			{ split($1, entry, " ") }
+			entry[1] == ":160000" || entry[2] == "160000" { next }
+			($2 in uncommitted) && !($2 ~ /\.md"?$/ && (entry[5] == "A" || uncommitted[$2] == "A")) { print $2 }
+		'
+	)"
+	[ -n "$offending" ] || return 0
+
+	mkdir -p "$state_root/unopened" 2>/dev/null || true
+	: >"$marker" 2>/dev/null || true
+	refuse "$(jq -rn --arg paths "$offending" '
+		($paths | split("\n") | map(select(. != "") | gsub("[\u0000-\u001f\u007f]"; ""))) as $p
+		| "sluice: this session is routed deep, no run is open in this tree, and it has changed more than a new design or plan: "
+			+ ($p[0:8] | join(", "))
+			+ (if ($p | length) > 8 then ", and \(($p | length) - 8) more" else "" end)
+			+ ". Until a run opens a deep session writes only its spec and its plan, as new Markdown files, because the design sign-off and pre-flight both come before any code. If either stop is still owed, take it now: end the turn on the sign-off or on the pre-flight questions, and make no further edits outside the design and plan until the answer is in. If both are behind you, open the run before Task 1 goes on: status.sh init, plan.sh import, then status.sh preflight with the answers. If this is work outside a deep run, route it as what it is, status.sh route fast or status.sh route main, and that channel checks it. If the change is not yours, say so and stop; this will not ask twice."
+	')"
+	return 1
+}
+
+if ! unopened_gate; then
+	exit 0
+fi
+
 [ -n "$run_tree" ] || exit 0
 tree="$run_tree"
 

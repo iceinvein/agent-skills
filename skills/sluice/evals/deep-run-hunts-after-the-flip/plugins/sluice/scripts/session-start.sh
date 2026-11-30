@@ -112,13 +112,13 @@ stamp_baseline() {
 	# reopens it. Those two start again, and give back the nudge the previous
 	# sitting may have spent.
 	case "$src" in
-		resume | clear) rm -f "$dir/$sid" "${dir%/stamps}/nudged/$sid" 2>/dev/null || true ;;
+		resume | clear) rm -f "$dir/$sid" "${dir%/stamps}/nudged/$sid" "${dir%/stamps}/unopened/$sid" 2>/dev/null || true ;;
 		*) [ -e "$dir/$sid" ] && return 0 ;;
 	esac
 
 	# A stamp outlives nothing but its session, and the harness never deletes
 	# one. Without this the directory grows for the life of the machine.
-	find "$dir" "${dir%/stamps}/nudged" -type f -mtime +7 -delete 2>/dev/null || true
+	find "$dir" "${dir%/stamps}/nudged" "${dir%/stamps}/unopened" -type f -mtime +7 -delete 2>/dev/null || true
 
 	# `git status` refreshes the index's stat cache when it can take the lock,
 	# and this hook must leave the index as it found it.

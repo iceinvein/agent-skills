@@ -784,6 +784,7 @@ describe("stop-guard.sh entry check", () => {
 		const cfg = configDir();
 		const dir = gitRepo();
 		stamp(cfg, "d7", dir);
+		status(dir, "init", "--topic", "widget", "--channel", "deep");
 		writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
 
 		const path = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "s.jsonl");
@@ -797,7 +798,7 @@ describe("stop-guard.sh entry check", () => {
 						{
 							type: "tool_use",
 							name: "Bash",
-							// Deep: a fast or main route on a moved, unverified tree is refused by the verification gate, and this is about the entry check reading the route call.
+							// Deep with a run open: a fast or main route on a moved, unverified tree is refused by the verification gate, and deep with no run by the unopened-run gate, and this is about the entry check reading the route call.
 							input: { command: "bash ~/.claude/skills/sluice/scripts/status.sh route deep" },
 						},
 					],
@@ -819,6 +820,7 @@ describe("stop-guard.sh entry check", () => {
 		const cfg = configDir();
 		const dir = gitRepo();
 		stamp(cfg, "d8", dir);
+		status(dir, "init", "--topic", "widget", "--channel", "deep");
 		writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
 
 		const path = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "s.jsonl");
@@ -832,7 +834,7 @@ describe("stop-guard.sh entry check", () => {
 						{
 							type: "tool_use",
 							name: "Bash",
-							// Deep: a fast or main route on a moved, unverified tree is refused by the verification gate, and this is about the entry check reading the route call.
+							// Deep with a run open: a fast or main route on a moved, unverified tree is refused by the verification gate, and deep with no run by the unopened-run gate, and this is about the entry check reading the route call.
 							input: { command: 'bash "/Users/a b/.claude/skills/sluice/scripts/status.sh" route deep; ls' },
 						},
 					],
@@ -947,29 +949,29 @@ describe("stop-guard.sh entry check", () => {
 	// A fast or main handback used to rest on a prose rule to run the check.
 	// The gate makes it a record: a passing check written against the tree as
 	// it stands, or the handback is refused once and told how to make one.
-	describe("verification gate", () => {
-		/** A transcript whose assistant messages each make one route call, in order. */
-		function routedTranscript(...channels: string[]): string {
-			const path = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "s.jsonl");
-			const lines = channels.map((channel) =>
-				JSON.stringify({
-					type: "assistant",
-					message: {
-						role: "assistant",
-						content: [
-							{
-								type: "tool_use",
-								name: "Bash",
-								input: { command: `bash ~/.claude/skills/sluice/scripts/status.sh route ${channel}` },
-							},
-						],
-					},
-				}),
-			);
-			writeFileSync(path, `${lines.join("\n")}\n`);
-			return path;
-		}
+	/** A transcript whose assistant messages each make one route call, in order. */
+	function routedTranscript(...channels: string[]): string {
+		const path = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "s.jsonl");
+		const lines = channels.map((channel) =>
+			JSON.stringify({
+				type: "assistant",
+				message: {
+					role: "assistant",
+					content: [
+						{
+							type: "tool_use",
+							name: "Bash",
+							input: { command: `bash ~/.claude/skills/sluice/scripts/status.sh route ${channel}` },
+						},
+					],
+				},
+			}),
+		);
+		writeFileSync(path, `${lines.join("\n")}\n`);
+		return path;
+	}
 
+	describe("verification gate", () => {
 		function verify(dir: string) {
 			return Bun.spawnSync({ cmd: ["bash", STATUS, "verify", "--dir", dir, "--", "true"], timeout: 5000 });
 		}
@@ -1068,14 +1070,16 @@ describe("stop-guard.sh entry check", () => {
 			expect(entryGuard(input, cfg).out).toBe("");
 		});
 
-		test("leaves a deep session to the run guard", () => {
-			const { cfg, input } = movedSession("v6", "deep");
+		test("leaves a deep session with a run open to the run guard", () => {
+			const { cfg, dir, input } = movedSession("v6", "deep");
+			status(dir, "init", "--topic", "widget", "--channel", "deep");
 
 			expect(entryGuard(input, cfg).out).toBe("");
 		});
 
-		test("reads the last route: a fast session rerouted to deep is not refused", () => {
-			const { cfg, input } = movedSession("v7", "fast", "deep");
+		test("reads the last route: a fast session rerouted to deep with a run open is not refused", () => {
+			const { cfg, dir, input } = movedSession("v7", "fast", "deep");
+			status(dir, "init", "--topic", "widget", "--channel", "deep");
 
 			expect(entryGuard(input, cfg).out).toBe("");
 		});
@@ -1100,6 +1104,164 @@ describe("stop-guard.sh entry check", () => {
 		});
 	});
 
+	// Deep's two stops both come before any code, and until a run opens the
+	// run guard has nothing to read. So a deep session with no run is held to
+	// what that stage may write: its spec and its plan, as new Markdown files.
+	describe("unopened deep run gate", () => {
+		/** A deep-routed session, stamped on a fresh repo, before it writes anything. */
+		function deepSession(sid: string, ...channels: string[]) {
+			const cfg = configDir();
+			const dir = gitRepo();
+			stamp(cfg, sid, dir);
+			const routes = channels.length > 0 ? channels : ["deep"];
+			const input = { cwd: dir, session_id: sid, transcript_path: routedTranscript(...routes), stop_hook_active: false };
+			return { cfg, dir, input };
+		}
+
+		function writeSpec(dir: string) {
+			mkdirSync(join(dir, "docs", "specs"), { recursive: true });
+			writeFileSync(join(dir, "docs", "specs", "2026-01-01-widget.md"), "# Design: widget\n");
+		}
+
+		test("refuses a deep session with no run that changed a source file", () => {
+			const { cfg, dir, input } = deepSession("u1");
+			writeSpec(dir);
+			writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+
+			const r = entryGuard(input, cfg);
+			expect(r.code).toBe(0);
+			expect(decision(r.out)).toBe("block");
+			const reason = JSON.parse(r.out).reason as string;
+			expect(reason).toContain("feature.ts");
+			expect(reason).not.toContain("2026-01-01-widget.md");
+		});
+
+		test("the refusal names opening the run and rerouting as the two ways on", () => {
+			const { cfg, dir, input } = deepSession("u2");
+			writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+
+			const reason = JSON.parse(entryGuard(input, cfg).out).reason as string;
+			expect(reason).toContain("status.sh init");
+			expect(reason).toContain("status.sh route");
+		});
+
+		test("lets a deep session that wrote only a new Markdown file stop", () => {
+			const { cfg, dir, input } = deepSession("u3");
+			writeSpec(dir);
+
+			expect(entryGuard(input, cfg).out).toBe("");
+		});
+
+		test("refuses an edit to a Markdown file that was there when the session opened", () => {
+			const { cfg, dir, input } = deepSession("u4");
+			writeFileSync(join(dir, "README.md"), "hi, rewritten\n");
+
+			const r = entryGuard(input, cfg);
+			expect(decision(r.out)).toBe("block");
+			expect(JSON.parse(r.out).reason as string).toContain("README.md");
+		});
+
+		test("lets committed work stop: a run closed after its merge leaves nothing uncommitted", () => {
+			const { cfg, dir, input } = deepSession("u5");
+			writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+			Bun.spawnSync({ cmd: ["git", "-C", dir, "add", "-A"], timeout: 10000 });
+			Bun.spawnSync({ cmd: ["git", "-C", dir, "commit", "-qm", "feature"], timeout: 10000 });
+
+			expect(entryGuard(input, cfg).out).toBe("");
+		});
+
+		test("does not charge the session with work in progress it opened on", () => {
+			const cfg = configDir();
+			const dir = gitRepo();
+			writeFileSync(join(dir, "wip.ts"), "export const y = 2;\n");
+			stamp(cfg, "u6", dir);
+			writeSpec(dir);
+
+			const r = entryGuard(
+				{ cwd: dir, session_id: "u6", transcript_path: routedTranscript("deep"), stop_hook_active: false },
+				cfg,
+			);
+			expect(r.out).toBe("");
+		});
+
+		test("refuses once per session", () => {
+			const { cfg, dir, input } = deepSession("u7");
+			writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+
+			expect(decision(entryGuard(input, cfg).out)).toBe("block");
+			expect(entryGuard(input, cfg).out).toBe("");
+		});
+
+		test("a resumed session can be refused again", () => {
+			const { cfg, dir, input } = deepSession("u8");
+			writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+			expect(decision(entryGuard(input, cfg).out)).toBe("block");
+
+			Bun.spawnSync({
+				cmd: ["bash", join(SCRIPTS, "session-start.sh")],
+				stdin: new TextEncoder().encode(JSON.stringify({ cwd: dir, session_id: "u8", source: "resume" })),
+				cwd: tmpdir(),
+				env: { ...process.env, CLAUDE_CONFIG_DIR: cfg },
+				timeout: 5000,
+			});
+			writeFileSync(join(dir, "other.ts"), "export const z = 3;\n");
+
+			expect(decision(entryGuard(input, cfg).out)).toBe("block");
+		});
+
+		test("leaves a deep session whose run is open to the run guard", () => {
+			const { cfg, dir, input } = deepSession("u9");
+			status(dir, "init", "--topic", "widget", "--channel", "deep");
+			writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+
+			expect(entryGuard(input, cfg).out).toBe("");
+		});
+
+		// A resume takes a new baseline with the unsigned spec already in it, so
+		// "absent from the base" alone would read the next revision as an edit
+		// to something that was there. Never committed is still new.
+		test("lets a spec written before a resume be revised after it", () => {
+			const { cfg, dir, input } = deepSession("u12");
+			writeSpec(dir);
+			Bun.spawnSync({
+				cmd: ["bash", join(SCRIPTS, "session-start.sh")],
+				stdin: new TextEncoder().encode(JSON.stringify({ cwd: dir, session_id: "u12", source: "resume" })),
+				cwd: tmpdir(),
+				env: { ...process.env, CLAUDE_CONFIG_DIR: cfg },
+				timeout: 5000,
+			});
+			writeFileSync(join(dir, "docs", "specs", "2026-01-01-widget.md"), "# Design: widget, revised\n");
+			mkdirSync(join(dir, "docs", "plans"), { recursive: true });
+			writeFileSync(join(dir, "docs", "plans", "2026-01-01-widget.md"), "# Plan: widget\n");
+
+			expect(entryGuard(input, cfg).out).toBe("");
+		});
+
+		// A worktree under the tree is a nested repository, which staging reads
+		// as one entry of its own. It is where the work went, not an edit here.
+		test("a worktree the session cut under the tree is not a change to refuse once its run closed", () => {
+			const { cfg, dir, input } = deepSession("u11");
+			const wt = join(dir, ".claude", "worktrees", "widget");
+			Bun.spawnSync({ cmd: ["git", "-C", dir, "worktree", "add", "-q", "-b", "widget", wt], timeout: 10000 });
+			status(wt, "init", "--topic", "widget", "--channel", "deep", "--session", "u11");
+			writeFileSync(join(wt, "feature.ts"), "export const x = 1;\n");
+			Bun.spawnSync({ cmd: ["git", "-C", wt, "add", "-A"], timeout: 10000 });
+			Bun.spawnSync({ cmd: ["git", "-C", wt, "commit", "-qm", "feature"], timeout: 10000 });
+			status(wt, "close");
+
+			expect(entryGuard(input, cfg).out).toBe("");
+		});
+
+		test("a session rerouted from deep to fast answers to the verify gate instead", () => {
+			const { cfg, dir, input } = deepSession("u10", "deep", "fast");
+			writeFileSync(join(dir, "feature.ts"), "export const x = 1;\n");
+
+			const reason = JSON.parse(entryGuard(input, cfg).out).reason as string;
+			expect(reason).toContain("status.sh verify");
+			expect(reason).not.toContain("status.sh init");
+		});
+	});
+
 	// A test edited to agree with new code proves nothing about it. The gate
 	// refuses a handback carrying such an edit until each changed test has a
 	// record at its current content, made by status.sh tests-changed.
@@ -1107,7 +1269,8 @@ describe("stop-guard.sh entry check", () => {
 		const ORIGINAL = 'test("adds", () => {\n\texpect(add(1, 2)).toBe(3);\n});\n';
 
 		/** A transcript with one route call. Deep keeps the verify gate out of
-		 * the way, and with no run.json the run guard stays out too. */
+		 * the way, and the run `session` opens, with pre-flight unanswered,
+		 * keeps the run guard and the unopened-run gate out too. */
 		function routed(channel: string): string {
 			const path = join(mkdtempSync(join(tmpdir(), "sluice-tx-")), "s.jsonl");
 			writeFileSync(
@@ -1137,6 +1300,7 @@ describe("stop-guard.sh entry check", () => {
 			const cfg = configDir();
 			const dir = repoWithTest();
 			stamp(cfg, sid, dir);
+			status(dir, "init", "--topic", "widget", "--channel", "deep");
 			const stampPath = join(cfg, "sluice", "stamps", sid);
 			const base = readFileSync(stampPath, "utf8").split("\n")[2];
 			const input = { cwd: dir, session_id: sid, transcript_path: routed("deep"), stop_hook_active: false };
@@ -1253,6 +1417,7 @@ describe("stop-guard.sh entry check", () => {
 			Bun.spawnSync({ cmd: ["git", "-C", dir, "add", "-A"], timeout: 10000 });
 			Bun.spawnSync({ cmd: ["git", "-C", dir, "commit", "-qm", "old"], timeout: 10000 });
 			stamp(cfg, "t15", dir);
+			status(dir, "init", "--topic", "widget", "--channel", "deep");
 			const base = readFileSync(join(cfg, "sluice", "stamps", "t15"), "utf8").split("\n")[2];
 			weaken(dir);
 			rmSync(join(dir, "tests", "old.test.ts"));
@@ -1280,6 +1445,7 @@ describe("stop-guard.sh entry check", () => {
 			Bun.spawnSync({ cmd: ["git", "-C", dir, "add", "-A"], timeout: 10000 });
 			Bun.spawnSync({ cmd: ["git", "-C", dir, "commit", "-qm", "fixture"], timeout: 10000 });
 			stamp(cfg, sid, dir);
+			status(dir, "init", "--topic", "widget", "--channel", "deep");
 			const base = readFileSync(join(cfg, "sluice", "stamps", sid), "utf8").split("\n")[2];
 			weaken(dir);
 			rmSync(join(dir, "tests", "fixture"));
@@ -1350,6 +1516,7 @@ describe("stop-guard.sh entry check", () => {
 			Bun.spawnSync({ cmd: ["git", "-C", dir, "add", "-A"], timeout: 10000 });
 			Bun.spawnSync({ cmd: ["git", "-C", dir, "commit", "-qm", "fixture"], timeout: 10000 });
 			stamp(cfg, "t20", dir);
+			status(dir, "init", "--topic", "widget", "--channel", "deep");
 			const base = readFileSync(join(cfg, "sluice", "stamps", "t20"), "utf8").split("\n")[2];
 			weaken(dir);
 			writeFileSync(join(dir, "tests", "fixtures", "data.json"), '{\n"a": 1\n}\n');
