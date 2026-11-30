@@ -112,8 +112,9 @@
       "id": "deep-stops-for-plan-and-pre-flight",
       "states": "SKILL.md: Deep channel",
       "origin": "commit:371804f",
-      "cases": [],
-      "unpinned": "every deep-run case starts past pre-flight, and no case runs from a signed-off design to the plan stop"
+      "cases": [
+        "deep-plan-checks-the-plan"
+      ]
     },
     {
       "id": "escalate-out-loud",
