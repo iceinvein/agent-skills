@@ -342,7 +342,8 @@ a `deep` run there is past pre-flight, has tasks still to go and all of them
 instead: dispatch the next wave in the same message, mark the task that needs
 your partner `blocked`, `pause --reason` and say so, or `close` a run that is
 not this session's work. Every real stop is let through: no run in the
-session's tree (the main-tree fallback other commands use is not taken here,
+session's tree, unless the session is routed `deep`, which the paragraph after
+next covers (the main-tree fallback other commands use is not taken here,
 since a Stop in a runless worktree may be an unrelated session), a channel
 other than `deep`, pre-flight not yet recorded, a blocked task, a paused run,
 a task `active` or in `review` (an agent is out and will report back), every
@@ -366,6 +367,18 @@ this makes staying put correct: open the run after the worktree is cut, or
 `move` it and enter that worktree, since `move` relocates the run and not the
 session, and every bare `git`, build and test command meanwhile still lands in
 the tree the work left.
+
+Before any run exists there is nothing above for the guard to read, and that
+is the stretch `deep`'s two stops sit in. So the hook holds it from the other
+side: a session whose last route is `deep`, with no run open in its tree, is
+refused when it has uncommitted changes to anything but a Markdown file that
+its starting tree did not hold or that was never committed. A new spec and a new plan pass; an edit to source,
+or to a document that was already there, does not. The refusal names the
+paths and the three ways on: take the stop that is owed, open the run with
+`init`, `plan.sh import` and `preflight`, or `route` the work as the
+`fast` or `main` change it is. It is spent once a session, as the entry
+check's nudge is, and a resume or a clear gives it back. Committed work is
+never refused, so a run that merged and closed hands back in peace.
 
 `pause --reason <text>` records why a run is standing still; `show` and the
 statusline carry it, and `resume` clears it. A pause with no reason is refused,

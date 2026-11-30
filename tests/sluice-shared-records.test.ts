@@ -181,6 +181,9 @@ describe("shared tests-changed records (hunt)", () => {
 			const wt = join(mkdtempSync(join(tmpdir(), "sluice-wt-")), `w${i}`);
 			git(dir, "worktree", "add", "-q", "-b", `w${i}`, wt);
 			const s = session(`h6-${i}`, wt);
+			// A deep session with a run open, so the unopened-run gate stays out
+			// and the test gate is the one answering.
+			Bun.spawnSync({ cmd: ["bash", STATUS, "init", "--topic", "widget", "--channel", "deep", "--dir", wt], timeout: 5000 });
 			for (const f of files) writeFileSync(join(wt, f), `test("adds", () => {\n\texpect(add(1, 2)).toBeDefined(); // ${i}\n});\n`);
 			return { wt, ...s };
 		});
